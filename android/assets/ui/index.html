@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agentic AI 실시간 사용량</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <div id="stage">
+    <header class="top">
+      <h1>Agentic AI 실시간 사용량</h1>
+      <span class="badge live" id="live" role="status"><span id="live-text">연결 대기</span></span>
+      <time class="clock" id="clock"></time>
+    </header>
+
+    <main id="cards"></main>
+
+    <section class="waiting" id="waiting">
+      <p class="waiting-title" id="waiting-title">PC 에이전트를 기다리는 중</p>
+      <p class="pair-code" id="pair-code" hidden></p>
+      <p class="waiting-address" id="waiting-address">–</p>
+      <p class="waiting-note" id="waiting-note"></p>
+    </section>
+  </div>
+
+  <template id="card">
+    <section class="card">
+      <header class="card-head">
+        <img class="icon" data-k="icon" alt="">
+        <h2 data-k="name"></h2>
+        <span class="badge green" data-k="busy" hidden>작업 중</span>
+      </header>
+      <div class="limits" data-k="limits"></div>
+      <footer class="card-foot" data-k="foot"></footer>
+    </section>
+  </template>
+
+  <template id="limit">
+    <div class="limit">
+      <span class="limit-name" data-k="name"></span>
+      <span class="limit-value"><b data-k="value"></b><span data-k="remaining">남음</span></span>
+      <span class="limit-countdown" data-k="countdown"></span>
+      <span class="limit-reset" data-k="reset"></span>
+      <div class="meter" aria-hidden="true">
+        <div class="meter-fill" data-k="fill"></div>
+      </div>
+      <div class="limit-status" data-k="status">
+        <svg class="status-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8"></circle><path data-k="statusMark"></path></svg>
+        <span data-k="statusText"></span>
+      </div>
+    </div>
+  </template>
+
+  <script src="app.js"></script>
+</body>
+</html>

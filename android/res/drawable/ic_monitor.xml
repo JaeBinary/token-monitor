@@ -1,0 +1,9 @@
+<!-- Two remaining-quota meters (Claude, Codex) on a dark tile; the same drawing as agent/app_icon.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
+    <path android:fillColor="#191F28" android:pathData="M12,2h24a10,10 0,0 1,10 10v24a10,10 0,0 1,-10 10H12a10,10 0,0 1,-10 -10V12a10,10 0,0 1,10 -10z"/>
+    <path android:fillColor="#3A404B" android:pathData="M13.5,14h21a3.5,3.5 0,0 1,0 7h-21a3.5,3.5 0,0 1,0 -7z"/>
+    <path android:fillColor="#D97553" android:pathData="M13.5,14h15a3.5,3.5 0,0 1,0 7h-15a3.5,3.5 0,0 1,0 -7z"/>
+    <path android:fillColor="#3A404B" android:pathData="M13.5,27h21a3.5,3.5 0,0 1,0 7h-21a3.5,3.5 0,0 1,0 -7z"/>
+    <path android:fillColor="#6C89FF" android:pathData="M13.5,27h7a3.5,3.5 0,0 1,0 7h-7a3.5,3.5 0,0 1,0 -7z"/>
+</vector>

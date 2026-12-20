@@ -1,0 +1,202 @@
+@font-face { font-family: "Pretendard"; font-weight: 400; src: url("fonts/Pretendard-Regular.ttf") format("truetype"); }
+@font-face { font-family: "Pretendard"; font-weight: 500; src: url("fonts/Pretendard-Medium.ttf") format("truetype"); }
+@font-face { font-family: "Pretendard"; font-weight: 600; src: url("fonts/Pretendard-SemiBold.ttf") format("truetype"); }
+@font-face { font-family: "Pretendard"; font-weight: 700; src: url("fonts/Pretendard-Bold.ttf") format("truetype"); }
+
+/* Design tokens follow TDS as bundled in the Toss Front SDK (adaptive light/dark pairs). Pretendard
+   stands in for Toss Product Sans, whose terms are unknown. Brand colors come from the icons:
+   Claude #D97553 is the logo's most frequent color; Codex #6C89FF is the step of the icon's gradient
+   nearest its most frequent color (#7798FF) that reaches 3:1. Tracks are the brand tinted into the card. */
+:root {
+  color-scheme: light;
+  --grey600: #6b7684;
+  --grey700: #4e5968;
+  --grey800: #333d4b;
+  --grey900: #191f28;
+  --greyBackground: #f2f4f6;
+  --layered: #ffffff;
+  --hairline: #e5e8eb;
+  --status-good: #029359;
+  --status-warning: #ed6700;
+  --status-critical: #f04452;
+  --status-mark: #ffffff;
+  /* TDS green900 and red800 keep the small labels readable on both the page and the cards. */
+  --badge-green: #027648;
+  --badge-green-fill: rgba(2, 162, 98, 0.10);
+  --badge-red: #bc1b2a;
+  --badge-red-fill: rgba(244, 67, 54, 0.10);
+  --badge-grey: #4e5968;
+  --badge-grey-fill: rgba(78, 89, 104, 0.16);
+  --claude: #d97553;
+  --claude-tint: #f8e6e0;
+  --codex: #6c89ff;
+  --codex-tint: #e8ecff;
+}
+
+/* Dark: TDS dark values, set by MainActivity on <html data-theme="dark">. TDS gives no dark badge
+   colors; these use its dark green/red 500 at 20% for the fill and the 600 step for the text. Both
+   brand colors still pass 3:1 and the colorblind checks on the dark card. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --grey600: #9e9ea4;
+  --grey700: #c3c3c6;
+  --grey800: #e4e4e5;
+  --grey900: #ffffff;
+  --greyBackground: #101013;
+  --layered: #202027;
+  --hairline: #3c3c47;
+  --status-good: #16bb76;
+  --status-warning: #f18600;
+  --status-critical: #f04251;
+  --status-mark: #101013;
+  --badge-green: #26cf88;
+  --badge-green-fill: rgba(22, 187, 118, 0.2);
+  --badge-red: #fa616d;
+  --badge-red-fill: rgba(240, 66, 81, 0.2);
+  --badge-grey: #c3c3c6;
+  --badge-grey-fill: rgba(195, 195, 198, 0.14);
+  --claude-tint: #4c3432;
+  --codex-tint: #32395b;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--greyBackground);
+}
+
+body {
+  font-family: "Pretendard", system-ui, sans-serif;
+  color: var(--grey900);
+  word-break: keep-all;
+  -webkit-font-smoothing: antialiased;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* The 400 x 640 canvas of the Toss Front plugin template, scaled to the screen by app.js. */
+#stage {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 400px;
+  height: 640px;
+  display: flex;
+  flex-direction: column;
+  padding: 0 12px 12px;
+  transform: translate(-50%, -50%);
+}
+
+/* Top bar: t5 bold title, a TDS badge for the connection, the clock. */
+.top { display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 8px; }
+.top h1 { margin-inline-end: auto; font-size: 17px; line-height: 1.5; font-weight: 700; }
+.clock { font-size: 14px; line-height: 1.5; font-weight: 500; color: var(--grey700); }
+.clock, .limit, .card-foot { font-variant-numeric: tabular-nums; }
+
+.badge {
+  padding: 3px 8px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--badge-grey);
+  background: var(--badge-grey-fill);
+}
+.badge.green, .live.ok { color: var(--badge-green); background: var(--badge-green-fill); }
+.live.lost { color: var(--badge-red); background: var(--badge-red-fill); }
+
+main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+.lost-data .meter { --fill: var(--grey600); --track: var(--hairline); }
+
+/* Cards: the TDS layered surface on the grey background, radius 20 like the TDS notice box. */
+.card {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 16px 20px 12px;
+  border-radius: 20px;
+  background: var(--layered);
+}
+
+.card-head { display: flex; align-items: center; gap: 10px; height: 29px; }
+.icon { width: 28px; height: 28px; flex: none; }
+.card-head h2 { margin-inline-end: auto; font-size: 20px; line-height: 1.45; font-weight: 700; }
+
+.limits { display: grid; grid-template-columns: 1fr; gap: 16px; margin-top: 12px; }
+.limits.pair { grid-template-columns: 1fr 1fr; gap: 20px; }
+.limits-empty { font-size: 15px; line-height: 1.5; color: var(--grey600); }
+
+/* One window: the wide layout (value left, reset right). Two windows: side by side, stacked. */
+.limit {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas: "name countdown" "value reset" "meter meter" "status status";
+  align-items: end;
+  min-width: 0;
+}
+.pair .limit { grid-template-columns: minmax(0, 1fr); grid-template-areas: "name" "value" "meter" "countdown" "reset" "status"; }
+.limit-name { grid-area: name; font-size: 15px; line-height: 1.5; font-weight: 500; color: var(--grey700); }
+.limit-value { grid-area: value; display: flex; align-items: baseline; gap: 4px; font-size: 16px; line-height: 1.5; font-weight: 500; color: var(--grey600); white-space: nowrap; }
+.limit-value b { font-size: 44px; line-height: 1.2; font-weight: 700; letter-spacing: -0.012em; color: var(--grey900); }
+.pair .limit-value b { font-size: 38px; }
+.limit-countdown { grid-area: countdown; justify-self: end; font-size: 17px; line-height: 1.5; font-weight: 700; color: var(--grey900); }
+.limit-reset { grid-area: reset; justify-self: end; padding-bottom: 8px; font-size: 14px; line-height: 1.5; color: var(--grey600); }
+.pair .limit-countdown { justify-self: start; font-size: 16px; }
+.pair .limit-reset { justify-self: start; padding-bottom: 0; font-size: 13px; }
+
+/* The bar shows the remaining quota. Pace is described by the status below. */
+.meter { grid-area: meter; margin: 14px 0 12px; height: 12px; border-radius: 6px; overflow: hidden; background: var(--track); }
+.meter-fill { height: 100%; width: 0; border-radius: 0 6px 6px 0; background: var(--fill); }
+
+/* Status: the TDS toast pattern, a filled circle icon before a medium label. */
+.limit-status { grid-area: status; display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 14px; line-height: 1.5; font-weight: 500; color: var(--grey800); white-space: nowrap; }
+.pair .limit-status { margin-top: 8px; letter-spacing: -0.02em; }
+.status-icon { display: block; width: 18px; height: 18px; flex: none; }
+.status-icon path { fill: none; stroke: var(--status-mark); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.limit-status.good circle { fill: var(--status-good); }
+.limit-status.warning circle { fill: var(--status-warning); }
+.limit-status.critical circle { fill: var(--status-critical); }
+.limit-status.neutral circle { fill: var(--grey600); }
+
+.card-foot {
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--grey600);
+  overflow-wrap: anywhere;
+}
+.card-foot b { font-weight: 600; color: var(--grey800); }
+
+.waiting {
+  position: absolute;
+  inset: 46px 12px 12px;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border-radius: 20px;
+  background: var(--layered);
+  text-align: center;
+}
+.no-data .waiting { display: flex; }
+.no-data main { visibility: hidden; }
+.waiting-title { font-size: 20px; line-height: 1.45; font-weight: 700; }
+.pair-code { font-size: 56px; line-height: 1.2; font-weight: 700; letter-spacing: 0.06em; font-variant-numeric: tabular-nums; color: var(--grey900); }
+.waiting-address { font-size: 17px; line-height: 1.5; font-weight: 600; color: var(--grey700); font-variant-numeric: tabular-nums; }
+.waiting-note { max-width: 300px; font-size: 13px; line-height: 1.5; color: var(--grey600); }

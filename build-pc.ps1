@@ -1,0 +1,49 @@
+# Builds dist\<version>\token-monitor-setup.exe: the PC program (window, agent and command line, Python and Qt
+# included) wrapped into one installer. Needs Python 3.14 on PATH to build; PyInstaller and PySide6 are installed
+# into .tools\pyinstaller from packaging\requirements-build.txt (pinned, hash-checked).
+param([string]$Tools=(Join-Path $PSScriptRoot '.tools'))
+$ErrorActionPreference='Stop'
+$root=$PSScriptRoot
+
+function Invoke-Checked([string]$Exe, [string[]]$Parameters) {
+    & $Exe @Parameters
+    if ($LASTEXITCODE -ne 0) { throw "Build command failed ($LASTEXITCODE): $Exe" }
+}
+
+$release=Get-Content -Raw -Encoding UTF8 -LiteralPath "$root\release.json" | ConvertFrom-Json
+$agentVersion=(Select-String -LiteralPath "$root\agent\token_agent.py" -Pattern '^VERSION = "(.+)"').Matches[0].Groups[1].Value
+if ($agentVersion -cne $release.version) {
+    throw "release.json ($($release.version)) and agent\token_agent.py ($agentVersion) disagree on the version"
+}
+
+$venv=Join-Path $Tools 'pyinstaller'
+$py=Join-Path $venv 'Scripts\python.exe'
+if (!(Test-Path -LiteralPath $py)) {
+    $python=(Get-Command python.exe -ErrorAction SilentlyContinue).Source
+    if (!$python) { throw 'Python 3.14 is not on PATH.' }
+    Invoke-Checked $python @('-m','venv',$venv)
+}
+Invoke-Checked $py @('-m','pip','install','--disable-pip-version-check','--quiet','-r',"$root\packaging\requirements-build.txt")
+
+$work=Join-Path $root ('.build\pc-'+[guid]::NewGuid().ToString('N'))
+[IO.Directory]::CreateDirectory($work) | Out-Null
+$env:TOKEN_MONITOR_BUILD=$work
+$env:QT_QPA_PLATFORM='offscreen'
+try {
+    Invoke-Checked $py @('-I','-m','unittest','discover','-s',"$root\tests")
+    Invoke-Checked $py @('-I',"$root\packaging\make_icon.py","$work\token-monitor.ico")
+    Invoke-Checked $py @('-m','PyInstaller','--noconfirm','--clean','--log-level','WARN',
+        '--distpath',"$work\dist",'--workpath',"$work\build","$root\packaging\tokenmonitor.spec")
+    # Single quotes inside: Windows PowerShell drops double quotes from native arguments.
+    Invoke-Checked $py @('-c','import shutil, sys; shutil.make_archive(sys.argv[1], ''zip'', sys.argv[2])',
+        "$work\payload","$work\dist\TokenMonitor")
+    Invoke-Checked $py @('-m','PyInstaller','--noconfirm','--log-level','WARN',
+        '--distpath',"$work\setup",'--workpath',"$work\setup-build","$root\packaging\setup.spec")
+    $out=Join-Path $root ('dist\'+$release.version)
+    [IO.Directory]::CreateDirectory($out) | Out-Null
+    Copy-Item -LiteralPath "$work\setup\token-monitor-setup.exe" -Destination $out -Force
+    $size=[math]::Round((Get-Item -LiteralPath "$out\token-monitor-setup.exe").Length / 1MB, 1)
+    Write-Output "Setup: $out\token-monitor-setup.exe ($size MB)"
+} finally {
+    Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+}
