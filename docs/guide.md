@@ -4,7 +4,7 @@
 
 ## PC와 Front 연결
 
-[download](../download/)의 [APK](../download/token-monitor.apk)는 토스 프론트에 설치하고, [설치 EXE](../download/token-monitor-setup.exe)는 Windows PC에서 실행하세요. PC 창, 에이전트와 명령줄 프로그램이 함께 설치됩니다. Python이나 adb를 따로 설치하거나 `.ps1` 파일을 실행할 필요가 없습니다.
+[최신 릴리스](https://github.com/JaeBinary/token-monitor/releases/latest)의 [APK](https://github.com/JaeBinary/token-monitor/releases/latest/download/token-monitor.apk)는 토스 프론트에 설치하고, [설치 EXE](https://github.com/JaeBinary/token-monitor/releases/latest/download/token-monitor-setup.exe)는 Windows PC에서 실행하세요. PC 창, 에이전트와 명령줄 프로그램이 함께 설치됩니다. Python이나 adb를 따로 설치하거나 `.ps1` 파일을 실행할 필요가 없습니다.
 
 Front와 PC를 서로 통신할 수 있는 같은 Wi-Fi에 연결하세요. 사용량을 보려면 해당 PC에서 Claude Code 또는 Codex를 사용해야 합니다. 이 두 도구는 설치 파일에 포함되지 않습니다.
 
@@ -39,12 +39,7 @@ Front의 숫자와 막대는 **남은 한도**입니다. 초기화까지 남은 
 - 전송하는 내용은 토큰 수, 한도와 초기화 시각, 모델명과 요금제명입니다. 대화 내용, 코드, 프로젝트 폴더 이름, PC 이름, 로그인 토큰은 보내지 않습니다. Claude 요금제명은 `~/.claude.json`에서 읽으며 로그인 토큰이 든 `.credentials.json`은 읽지 않습니다.
 - PC는 Front를 찾을 때 같은 대역(/24)의 9000번 포트에 요청합니다.
 - 접속 키는 PC의 `%LOCALAPPDATA%\TokenMonitor\agent.json`과 Front 앱 저장소에만 있습니다. 연결 코드는 10분간 유효하고 5회 틀리면 30초간 막힙니다.
-- 실행 파일에는 코드 서명이 없습니다. 내려받은 파일이 아래 SHA-256과 같은지 확인하세요(`Get-FileHash <파일>`).
-
-| 파일 (1.4.2) | SHA-256 |
-| --- | --- |
-| `token-monitor.apk` | `51ae7d502843025d9ad11834a7450e4c0e0263eefeb85e1989af60deb14be722` |
-| `token-monitor-setup.exe` | `a46fc7036bca52918a6efde1473af7cdb1f120df85993c08654254b811f44ddd` |
+- 실행 파일에는 코드 서명이 없습니다. 내려받은 파일이 [릴리스](https://github.com/JaeBinary/token-monitor/releases) 설명에 적힌 SHA-256과 같은지 확인하세요(`Get-FileHash <파일>`).
 
 ## 업데이트와 제거
 

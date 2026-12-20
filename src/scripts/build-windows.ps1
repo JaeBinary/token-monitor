@@ -1,4 +1,4 @@
-# Builds download\token-monitor-setup.exe: the PC program (window, agent and command line, Python and Qt
+# Builds .local\dist\token-monitor-setup.exe for publish-release.ps1: the PC program (window, agent and command line, Python and Qt
 # included) wrapped into one installer. Needs Python 3.14 on PATH to build; PyInstaller and PySide6 are installed
 # into .local\tools\pyinstaller from src\windows\packaging\requirements-build.txt (pinned, hash-checked).
 param([string]$Tools)
@@ -42,7 +42,7 @@ try {
         "$work\payload","$work\dist\TokenMonitor")
     Invoke-Checked $py @('-B','-m','PyInstaller','--noconfirm','--log-level','WARN',
         '--distpath',"$work\setup",'--workpath',"$work\setup-build","$packaging\setup.spec")
-    $out=Join-Path $root 'download'
+    $out=Join-Path $root '.local\dist'
     [IO.Directory]::CreateDirectory($out) | Out-Null
     Copy-Item -LiteralPath "$work\setup\token-monitor-setup.exe" -Destination $out -Force
     $size=[math]::Round((Get-Item -LiteralPath "$out\token-monitor-setup.exe").Length / 1MB, 1)

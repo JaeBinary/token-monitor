@@ -1,4 +1,5 @@
-# Builds download\token-monitor.apk with the JDK and Android tools from prepare-tools.ps1.
+# Builds .local\dist\token-monitor.apk with the JDK and Android tools from prepare-tools.ps1.
+# publish-release.ps1 then attaches it to a GitHub release; binaries are not committed.
 # The signing key is created on first use under %LOCALAPPDATA%\TokenMonitor\signing, outside the source tree.
 param([string]$Tools)
 $ErrorActionPreference='Stop'
@@ -67,7 +68,7 @@ try {
         '--ks-key-alias','tokenmonitor','--v4-signing-enabled','false','--out',"$work\signed.apk","$work\aligned.apk")
     Invoke-Checked "$javaDir\java.exe" @('-jar',"$toolsDir\lib\apksigner.jar",'verify',"$work\signed.apk")
 
-    $out=Join-Path $root 'download'
+    $out=Join-Path $root '.local\dist'
     [IO.Directory]::CreateDirectory($out) | Out-Null
     $apk=Join-Path $out 'token-monitor.apk'
     Copy-Item -LiteralPath "$work\signed.apk" -Destination $apk -Force

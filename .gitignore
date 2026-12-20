@@ -1,18 +1,14 @@
-# Local tools, intermediate files and previous builds
+# Local tools, intermediate files and builds (.local\dist holds the installers; releases carry them)
 /.local/
 __pycache__/
 *.log
 
-# Keep caches from older checkouts out of Git as well.
+# Keep caches and outputs from older checkouts out of Git as well.
 /src/.local/
 /.build/
 /.tools/
 /dist/
-
-# Only the two current installers belong in download.
-/download/*
-!/download/token-monitor.apk
-!/download/token-monitor-setup.exe
+/download/
 
 # Source images the 96 px card icons were made from; the build uses only the 96 px files
 /assets/icons/claude.png

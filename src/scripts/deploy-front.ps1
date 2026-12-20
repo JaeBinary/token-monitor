@@ -59,7 +59,7 @@ if (!$Device) { throw 'No device connected. Enable wireless debugging on the Fro
 if (!$ip) { throw 'Could not read the Front Wi-Fi address. Check adb devices and the Wi-Fi connection.' }
 if ($aliases.Count) { Write-Output "Using $Device; the same device is also connected as $($aliases -join ', ')." }
 $release=Get-Content -Raw -Encoding UTF8 -LiteralPath "$root\release.json" | ConvertFrom-Json
-$apk=Join-Path $root 'download\token-monitor.apk'
+$apk=Join-Path $root '.local\dist\token-monitor.apk'
 if (!(Test-Path -LiteralPath $apk)) { throw "Build first: $apk not found" }
 
 # Access key and Front address for the agent.
