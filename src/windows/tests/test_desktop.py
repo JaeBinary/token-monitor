@@ -1,4 +1,4 @@
-"""Tests for the desktop window (windows/desktop.py) without a screen; skipped where PySide6 is not installed."""
+"""Tests for the desktop window (src/windows/desktop.py) without a screen; skipped where PySide6 is not installed."""
 
 import os
 import sys
@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "windows"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 try:
     from PySide6.QtWidgets import QApplication
@@ -14,7 +14,7 @@ except ImportError:
     QApplication = None
 
 
-@unittest.skipIf(QApplication is None, "PySide6 is not installed; scripts/build-windows.ps1 runs these with it")
+@unittest.skipIf(QApplication is None, "PySide6 is not installed; src/scripts/build-windows.ps1 runs these with it")
 class Window(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

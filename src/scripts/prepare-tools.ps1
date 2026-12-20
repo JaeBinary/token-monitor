@@ -1,7 +1,9 @@
-# Downloads the Android build tools into .tools and checks each archive's SHA-256.
+# Downloads the Android build tools into src\.local\tools and checks each archive's SHA-256.
 # Works on Windows PowerShell 5.1 and PowerShell 7.
-param([string]$Tools=(Join-Path (Split-Path -Parent $PSScriptRoot) '.tools'))
+param([string]$Tools)
 $ErrorActionPreference='Stop'
+$source=Split-Path -Parent $PSScriptRoot
+if (!$Tools) { $Tools=Join-Path $source '.local\tools' }
 $ProgressPreference='SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12
 Add-Type -AssemblyName System.IO.Compression.FileSystem

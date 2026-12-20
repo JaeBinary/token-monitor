@@ -2,7 +2,8 @@
 # Creates %LOCALAPPDATA%\TokenMonitor\agent.json (Front address + access key) for the PC agent.
 param([string]$Device='', [switch]$NoHome)
 $ErrorActionPreference='Stop'
-$root=Split-Path -Parent $PSScriptRoot      # the project folder above scripts\
+$source=Split-Path -Parent $PSScriptRoot
+$root=Split-Path -Parent $source
 $package='com.jaebinary.tokenmonitor'
 $activity="$package/.MainActivity"
 
@@ -58,8 +59,8 @@ foreach ($attempt in 1..3) {
 if (!$Device) { throw 'No device connected. Enable wireless debugging on the Front and connect with adb first.' }
 if (!$ip) { throw 'Could not read the Front Wi-Fi address. Check adb devices and the Wi-Fi connection.' }
 if ($aliases.Count) { Write-Output "Using $Device; the same device is also connected as $($aliases -join ', ')." }
-$release=Get-Content -Raw -Encoding UTF8 -LiteralPath "$root\release.json" | ConvertFrom-Json
-$apk=Join-Path $root ('dist\'+$release.version+'\token-monitor.apk')
+$release=Get-Content -Raw -Encoding UTF8 -LiteralPath "$source\release.json" | ConvertFrom-Json
+$apk=Join-Path $root 'download\token-monitor.apk'
 if (!(Test-Path -LiteralPath $apk)) { throw "Build first: $apk not found" }
 
 # Access key and Front address for the agent.

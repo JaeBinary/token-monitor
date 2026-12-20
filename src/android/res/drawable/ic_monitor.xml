@@ -1,4 +1,4 @@
-<!-- Two remaining-quota meters (Claude, Codex) on a dark tile. Same drawing as windows/icon.py. -->
+<!-- Two remaining-quota meters (Claude, Codex) on a dark tile. Same drawing as src/windows/icon.py. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
     <path android:fillColor="#191F28" android:pathData="M12,2h24a10,10 0,0 1,10 10v24a10,10 0,0 1,-10 10H12a10,10 0,0 1,-10 -10V12a10,10 0,0 1,10 -10z"/>

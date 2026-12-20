@@ -217,7 +217,8 @@ def statusline_state(settings: dict) -> str:
     if command == statusline_command().casefold():
         return "ours"
     # Recognize installed and legacy commands without claiming unrelated cli.py scripts.
-    if re.search(r'(?:^|[/ "])(?:token-monitor-cli\.exe|tokenmonitor\.exe|token-monitor/windows/cli\.py)"?\s+statusline$', command):
+    if re.search(r'(?:^|[/ "])(?:token-monitor-cli\.exe|tokenmonitor\.exe|token-monitor/(?:src/)?windows/cli\.py)'
+                 r'"?\s+statusline$', command):
         return "ours"
     return "ours" if re.search(r'(?:^|[/ "])claude_statusline\.py"?$', command) else "other"
 

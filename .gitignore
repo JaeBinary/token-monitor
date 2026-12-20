@@ -1,11 +1,19 @@
-# Downloaded build tools, build work and outputs (releases carry the APK and the setup)
-.tools/
-.build/
-dist/
+# Local tools, intermediate files and previous builds
+/src/.local/
 __pycache__/
 *.log
 
+# Keep caches from older checkouts out of Git as well.
+/.build/
+/.tools/
+/dist/
+
+# Only the two current installers belong in download.
+/download/*
+!/download/token-monitor.apk
+!/download/token-monitor-setup.exe
+
 # Source images the 96 px card icons were made from; the build uses only the 96 px files
-brand/icons/claude.png
-brand/icons/codex-lobehub-dark-color.png
-brand/make-icons.ps1
+/src/brand/icons/claude.png
+/src/brand/icons/codex-lobehub-dark-color.png
+/src/brand/make-icons.ps1

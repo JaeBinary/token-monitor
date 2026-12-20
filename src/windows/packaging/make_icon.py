@@ -1,4 +1,4 @@
-"""Writes the Token Monitor .ico for the executables from windows/icon.py: make_icon.py <out.ico>"""
+"""Writes the Token Monitor .ico for the executables from src/windows/icon.py: make_icon.py <out.ico>"""
 
 import os
 import sys

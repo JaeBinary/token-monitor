@@ -1,4 +1,4 @@
-"""Unit tests for windows/agent.py (run: python -I -m unittest discover -s tests)."""
+"""Unit tests for src/windows/agent.py (run: python -I -m unittest discover -s src/windows/tests)."""
 
 import http.server
 import json
@@ -11,7 +11,7 @@ import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "windows"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import agent as ta  # noqa: E402
 
 

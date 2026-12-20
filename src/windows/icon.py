@@ -1,7 +1,7 @@
 """The Token Monitor symbol: two remaining-quota meters, Claude orange and Codex blue, on a dark tile.
 
-One drawing serves the window icon at run time and the .ico written at build time (windows/packaging/make_icon.py).
-android/res/drawable/ic_monitor.xml is the same drawing as an Android vector, on the same 48-unit grid.
+One drawing serves the window icon at run time and the .ico written at build time (src/windows/packaging/make_icon.py).
+src/android/res/drawable/ic_monitor.xml is the same drawing as an Android vector, on the same 48-unit grid.
 """
 
 from __future__ import annotations

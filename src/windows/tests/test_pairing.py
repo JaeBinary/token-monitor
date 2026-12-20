@@ -1,4 +1,4 @@
-"""Tests for pairing and setup (windows/pairing.py, windows/control.py) against a fake Front."""
+"""Tests for pairing and setup (src/windows/pairing.py, src/windows/control.py) against a fake Front."""
 
 import http.server
 import json
@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "windows"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import pairing  # noqa: E402
 import control  # noqa: E402
 
@@ -111,6 +111,14 @@ class StatusLine(unittest.TestCase):
         self.assertEqual(control.statusline_state({"statusLine": {"command": '"C:/P/TokenMonitor.exe" statusline'}}), "ours")
         self.assertEqual(control.statusline_state({"statusLine": {"command": '"C:/P/token-monitor-cli.exe" statusline'}}), "ours")
         self.assertEqual(control.statusline_state({"statusLine": {"command": "ccusage statusline"}}), "other")
+
+    def test_statusline_recognizes_both_source_layouts(self):
+        for path in ("token-monitor/windows", "token-monitor/src/windows"):
+            with self.subTest(path=path):
+                command = f'python -I "C:/work/{path}/cli.py" statusline'
+                self.assertEqual(control.statusline_state({"statusLine": {"command": command}}), "ours")
+        other = r'python -I "C:\work\other\src\windows\cli.py" statusline'
+        self.assertEqual(control.statusline_state({"statusLine": {"command": other}}), "other")
 
     def test_apply_keeps_other_settings_and_removes_only_its_own(self):
         self.path.write_text(json.dumps({"model": "opus", "statusLine": {"type": "command", "command": "ccusage"}}), encoding="utf-8")

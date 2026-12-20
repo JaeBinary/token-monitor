@@ -1,20 +1,22 @@
-# Builds dist\<version>\token-monitor.apk with the JDK and Android tools from prepare-tools.ps1.
+# Builds download\token-monitor.apk with the JDK and Android tools from prepare-tools.ps1.
 # The signing key is created on first use under %LOCALAPPDATA%\TokenMonitor\signing, outside the source tree.
-param([string]$Tools=(Join-Path (Split-Path -Parent $PSScriptRoot) '.tools'))
+param([string]$Tools)
 $ErrorActionPreference='Stop'
-$root=Split-Path -Parent $PSScriptRoot      # the project folder above scripts\
+$source=Split-Path -Parent $PSScriptRoot
+$root=Split-Path -Parent $source
+if (!$Tools) { $Tools=Join-Path $source '.local\tools' }
 $platform=Join-Path $Tools 'platform\android-11\android.jar'
 $toolsDir=Join-Path $Tools 'tools\android-14'
 $javaDir=Join-Path $Tools 'java\jdk-17.0.21.1+2\bin'
-if (!(Test-Path -LiteralPath $platform) -or !(Test-Path -LiteralPath "$javaDir\java.exe")) { throw 'Run scripts\prepare-tools.ps1 first.' }
+if (!(Test-Path -LiteralPath $platform) -or !(Test-Path -LiteralPath "$javaDir\java.exe")) { throw 'Run src\scripts\prepare-tools.ps1 first.' }
 
 function Invoke-Checked([string]$Exe, [string[]]$Parameters) {
     & $Exe @Parameters
     if ($LASTEXITCODE -ne 0) { throw "Build command failed ($LASTEXITCODE): $Exe" }
 }
 
-$release=Get-Content -Raw -Encoding UTF8 -LiteralPath "$root\release.json" | ConvertFrom-Json
-[xml]$manifest=Get-Content -Raw -Encoding UTF8 -LiteralPath "$root\android\AndroidManifest.xml"
+$release=Get-Content -Raw -Encoding UTF8 -LiteralPath "$source\release.json" | ConvertFrom-Json
+[xml]$manifest=Get-Content -Raw -Encoding UTF8 -LiteralPath "$source\android\AndroidManifest.xml"
 if ($manifest.manifest.versionName -cne $release.version -or [int]$manifest.manifest.versionCode -ne $release.androidCode) {
     throw 'release.json and AndroidManifest.xml disagree on the version'
 }
@@ -31,7 +33,7 @@ if (!(Test-Path -LiteralPath $ks)) {
         '-alias','tokenmonitor','-keyalg','RSA','-keysize','3072','-validity','10000','-dname','CN=Token Monitor, O=jaebinary')
 }
 
-$work=Join-Path $root ('.build\android-'+[guid]::NewGuid().ToString('N'))
+$work=Join-Path $source ('.local\build\android-'+[guid]::NewGuid().ToString('N'))
 [IO.Directory]::CreateDirectory($work) | Out-Null
 try {
     $classes=Join-Path $work 'classes'
@@ -39,25 +41,25 @@ try {
     $assets=Join-Path $work 'assets'
     foreach ($p in @($classes,$dex,$assets)) { [IO.Directory]::CreateDirectory($p) | Out-Null }
 
-    Copy-Item -Recurse -LiteralPath "$root\android\assets\ui" -Destination "$assets\ui"
+    Copy-Item -Recurse -LiteralPath "$source\android\assets\ui" -Destination "$assets\ui"
     [IO.Directory]::CreateDirectory("$assets\ui\fonts") | Out-Null
     foreach ($font in 'Pretendard-Regular.ttf','Pretendard-Medium.ttf','Pretendard-SemiBold.ttf','Pretendard-Bold.ttf','OFL.txt') {
-        Copy-Item -LiteralPath "$root\brand\fonts\$font" -Destination "$assets\ui\fonts"
+        Copy-Item -LiteralPath "$source\brand\fonts\$font" -Destination "$assets\ui\fonts"
     }
     [IO.Directory]::CreateDirectory("$assets\ui\icons") | Out-Null
     foreach ($icon in 'claude-96.png','codex-96.png') {
-        Copy-Item -LiteralPath "$root\brand\icons\$icon" -Destination "$assets\ui\icons"
+        Copy-Item -LiteralPath "$source\brand\icons\$icon" -Destination "$assets\ui\icons"
     }
 
-    $src=@(Get-ChildItem -LiteralPath "$root\android\src" -Filter '*.java' | ForEach-Object { $_.FullName })
+    $src=@(Get-ChildItem -LiteralPath "$source\android\src" -Filter '*.java' | ForEach-Object { $_.FullName })
     Invoke-Checked "$javaDir\javac.exe" (@('-encoding','UTF-8','-source','8','-target','8','-Xlint:-options',
         '-bootclasspath',"$platform;$toolsDir\core-lambda-stubs.jar",'-d',$classes)+$src)
     Invoke-Checked "$javaDir\jar.exe" @('--create','--file',"$work\app.jar",'-C',$classes,'.')
     Invoke-Checked "$javaDir\java.exe" @('-cp',"$toolsDir\lib\d8.jar",'com.android.tools.r8.D8','--release',
         '--min-api','30','--lib',$platform,'--output',$dex,"$work\app.jar")
-    Invoke-Checked "$toolsDir\aapt2.exe" @('compile','--dir',"$root\android\res",'-o',"$work\res.zip")
+    Invoke-Checked "$toolsDir\aapt2.exe" @('compile','--dir',"$source\android\res",'-o',"$work\res.zip")
     Invoke-Checked "$toolsDir\aapt2.exe" @('link','-o',"$work\input.apk",'-I',$platform,
-        '--manifest',"$root\android\AndroidManifest.xml","$work\res.zip")
+        '--manifest',"$source\android\AndroidManifest.xml","$work\res.zip")
     # Assets go in with jar: aapt2 -A on Windows stores nested paths with backslashes.
     Invoke-Checked "$javaDir\jar.exe" @('--update','--no-manifest','--file',"$work\input.apk",'-C',$dex,'classes.dex','-C',$work,'assets')
     Invoke-Checked "$toolsDir\zipalign.exe" @('-f','4',"$work\input.apk","$work\aligned.apk")
@@ -65,7 +67,7 @@ try {
         '--ks-key-alias','tokenmonitor','--v4-signing-enabled','false','--out',"$work\signed.apk","$work\aligned.apk")
     Invoke-Checked "$javaDir\java.exe" @('-jar',"$toolsDir\lib\apksigner.jar",'verify',"$work\signed.apk")
 
-    $out=Join-Path $root ('dist\'+$release.version)
+    $out=Join-Path $root 'download'
     [IO.Directory]::CreateDirectory($out) | Out-Null
     $apk=Join-Path $out 'token-monitor.apk'
     Copy-Item -LiteralPath "$work\signed.apk" -Destination $apk -Force

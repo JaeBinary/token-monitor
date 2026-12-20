@@ -3,7 +3,7 @@
 #   token-monitor-agent.exe  the background agent (agent.py), no window
 #   token-monitor-cli.exe    console (cli.py): Claude Code status line, status, pairing, removal
 # A folder rather than one file: the status line runs on every Claude Code update, and a one-file build
-# unpacks itself on each start. scripts/build-windows.ps1 runs this spec, then wraps the folder into the setup.
+# unpacks itself on each start. src/scripts/build-windows.ps1 runs this spec, then wraps the folder into the setup.
 import os
 import sys
 

@@ -7,7 +7,7 @@
   token-monitor-cli.exe install             registers the installed program; run by the setup
   token-monitor-cli.exe uninstall [--keep-data] [--yes]
 
-From source: python -I windows/cli.py <command>.
+From source: python -I src/windows/cli.py <command>.
 """
 
 from __future__ import annotations
