@@ -1,12 +1,12 @@
 # Builds dist\<version>\token-monitor.apk with the JDK and Android tools from prepare-tools.ps1.
 # The signing key is created on first use under %LOCALAPPDATA%\TokenMonitor\signing, outside the source tree.
-param([string]$Tools=(Join-Path $PSScriptRoot '.tools'))
+param([string]$Tools=(Join-Path (Split-Path -Parent $PSScriptRoot) '.tools'))
 $ErrorActionPreference='Stop'
-$root=$PSScriptRoot
+$root=Split-Path -Parent $PSScriptRoot      # the project folder above scripts\
 $platform=Join-Path $Tools 'platform\android-11\android.jar'
 $toolsDir=Join-Path $Tools 'tools\android-14'
 $javaDir=Join-Path $Tools 'java\jdk-17.0.21.1+2\bin'
-if (!(Test-Path -LiteralPath $platform) -or !(Test-Path -LiteralPath "$javaDir\java.exe")) { throw 'Run prepare-tools.ps1 first.' }
+if (!(Test-Path -LiteralPath $platform) -or !(Test-Path -LiteralPath "$javaDir\java.exe")) { throw 'Run scripts\prepare-tools.ps1 first.' }
 
 function Invoke-Checked([string]$Exe, [string[]]$Parameters) {
     & $Exe @Parameters

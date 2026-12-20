@@ -1,9 +1,10 @@
-"""Tests for pairing and setup (agent/front_link.py, agent/tokenmonitor.py) against a fake Front."""
+"""Tests for pairing and setup (windows/pairing.py, windows/control.py) against a fake Front."""
 
 import http.server
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import threading
@@ -11,9 +12,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "agent"))
-import front_link  # noqa: E402
-import tokenmonitor  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "windows"))
+import pairing  # noqa: E402
+import control  # noqa: E402
 
 
 class FakeFront(http.server.BaseHTTPRequestHandler):
@@ -56,29 +57,38 @@ class Pairing(unittest.TestCase):
         cls.server.shutdown()
 
     def test_discover_finds_the_front_only(self):
-        found = front_link.discover(["127.0.0.1", "127.0.0.2"], port=self.port, timeout=1)
+        found = pairing.discover(["127.0.0.1", "127.0.0.2"], port=self.port, timeout=1)
         self.assertEqual([(f["host"], f["name"], f["id"]) for f in found], [("127.0.0.1", "JBK-Front", "front-1")])
 
     def test_pair_sends_a_new_key_and_reports_a_wrong_code(self):
-        key = front_link.pair("127.0.0.1", "123 456", port=self.port)
+        key = pairing.pair("127.0.0.1", "123 456", port=self.port)
         self.assertRegex(key, r"^[A-Za-z0-9_-]{24,128}$")
         self.assertEqual(FakeFront.keys[-1], key)
-        with self.assertRaisesRegex(front_link.PairError, "코드가 맞지 않습니다"):
-            front_link.pair("127.0.0.1", "000000", port=self.port)
+        with self.assertRaisesRegex(pairing.PairError, "코드가 맞지 않습니다"):
+            pairing.pair("127.0.0.1", "000000", port=self.port)
 
     def test_save_pairing_keeps_options_and_relocate_follows_the_id(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "agent.json"
             path.write_text(json.dumps({"codexLimits": False, "front": "http://10.0.0.9:9000"}), encoding="utf-8")
-            front_link.save_pairing(path, {"host": "10.0.0.5", "id": "front-1", "name": "JBK-Front"}, "k" * 30)
+            pairing.save_pairing(path, {"host": "10.0.0.5", "id": "front-1", "name": "JBK-Front"}, "k" * 30)
             cfg = json.loads(path.read_text(encoding="utf-8"))
             self.assertEqual((cfg["codexLimits"], cfg["front"], cfg["frontId"]), (False, "http://10.0.0.5:9000", "front-1"))
 
             url = f"http://127.0.0.1:{self.port}"
-            self.assertEqual(front_link.relocate(path, "front-1", cfg["front"] + "/v1/snapshot", ["127.0.0.1"], self.port), url)
+            self.assertEqual(pairing.relocate(path, "front-1", cfg["front"] + "/v1/snapshot", ["127.0.0.1"], self.port), url)
             self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["front"], url)
-            self.assertIsNone(front_link.relocate(path, "front-1", url + "/v1/snapshot", ["127.0.0.1"], self.port))
-            self.assertIsNone(front_link.relocate(path, "other-front", url, ["127.0.0.1"], self.port))
+            self.assertIsNone(pairing.relocate(path, "front-1", url + "/v1/snapshot", ["127.0.0.1"], self.port))
+            self.assertIsNone(pairing.relocate(path, "other-front", url, ["127.0.0.1"], self.port))
+
+
+class SourceAgent(unittest.TestCase):
+    def test_stop_filter_only_matches_token_monitor(self):
+        pattern = re.compile(control.source_agent_pattern(), re.IGNORECASE)
+        self.assertRegex(subprocess.list2cmdline(control.agent_command()), pattern)
+        self.assertRegex(r'pythonw.exe -I "C:\old source\agent\token_agent.py"', pattern)
+        self.assertNotRegex(r'pythonw.exe -I C:\other\windows\agent.py', pattern)
+        self.assertNotRegex(r'pythonw.exe -I C:\other\windows\agent.py --config C:\other\agent.json', pattern)
 
 
 class StatusLine(unittest.TestCase):
@@ -93,38 +103,41 @@ class StatusLine(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_states(self):
-        self.assertEqual(tokenmonitor.statusline_state({}), "none")
-        self.assertEqual(tokenmonitor.statusline_state({"statusLine": {"command": "python -I x/claude_statusline.py"}}), "ours")
-        self.assertEqual(tokenmonitor.statusline_state({"statusLine": {"command": '"C:/P/TokenMonitor.exe" statusline'}}), "ours")
-        self.assertEqual(tokenmonitor.statusline_state({"statusLine": {"command": '"C:/P/token-monitor-cli.exe" statusline'}}), "ours")
-        self.assertEqual(tokenmonitor.statusline_state({"statusLine": {"command": "ccusage statusline"}}), "other")
+        self.assertEqual(control.statusline_state({}), "none")
+        self.assertEqual(control.statusline_state({"statusLine": {"command": control.statusline_command()}}), "ours")
+        self.assertEqual(control.statusline_state({"statusLine": {"command": "python -I other/windows/cli.py statusline"}}), "other")
+        self.assertEqual(control.statusline_state({"statusLine": {"command": "node token-monitor-custom.js"}}), "other")
+        self.assertEqual(control.statusline_state({"statusLine": {"command": "python -I x/claude_statusline.py"}}), "ours")
+        self.assertEqual(control.statusline_state({"statusLine": {"command": '"C:/P/TokenMonitor.exe" statusline'}}), "ours")
+        self.assertEqual(control.statusline_state({"statusLine": {"command": '"C:/P/token-monitor-cli.exe" statusline'}}), "ours")
+        self.assertEqual(control.statusline_state({"statusLine": {"command": "ccusage statusline"}}), "other")
 
     def test_apply_keeps_other_settings_and_removes_only_its_own(self):
         self.path.write_text(json.dumps({"model": "opus", "statusLine": {"type": "command", "command": "ccusage"}}), encoding="utf-8")
-        tokenmonitor.apply_statusline(False)                     # someone else's status line stays
+        control.apply_statusline(False)                     # someone else's status line stays
         self.assertEqual(json.loads(self.path.read_text(encoding="utf-8"))["statusLine"]["command"], "ccusage")
-        tokenmonitor.apply_statusline(True)
+        control.apply_statusline(True)
         settings = json.loads(self.path.read_text(encoding="utf-8"))
         self.assertEqual(settings["model"], "opus")
-        self.assertTrue(re.search(r"claude_statusline\.py|statusline", settings["statusLine"]["command"]))
+        self.assertEqual(settings["statusLine"]["command"], control.statusline_command())
         self.assertTrue((Path(self.tmp.name) / "settings.json.tokenmonitor.bak").exists())
-        tokenmonitor.apply_statusline(False)
+        control.apply_statusline(False)
         self.assertNotIn("statusLine", json.loads(self.path.read_text(encoding="utf-8")))
 
     def test_link_state_reads_the_last_change_in_the_agent_log(self):
         with mock.patch.dict(os.environ, {"LOCALAPPDATA": self.tmp.name}):
-            self.assertEqual(tokenmonitor.link_state(), (None, ""))
+            self.assertEqual(control.link_state(), (None, ""))
             log = Path(self.tmp.name) / "TokenMonitor" / "agent.log"
             log.parent.mkdir()
             log.write_text("2026-12-20 20:42:14,674 WARNING Front unreachable (timed out): http://x\n"
                            "2026-12-20 20:43:28,375 INFO Front reachable: http://x\n"
                            "2026-12-20 20:44:00,000 INFO Codex limits from the app-server: x\n", encoding="utf-8")
-            self.assertEqual(tokenmonitor.link_state(), (True, "20:43"))
+            self.assertEqual(control.link_state(), (True, "20:43"))
 
     def test_a_broken_settings_file_is_not_overwritten(self):
         self.path.write_text("{ not json", encoding="utf-8")
         with self.assertRaises(ValueError):
-            tokenmonitor.apply_statusline(True)
+            control.apply_statusline(True)
         self.assertEqual(self.path.read_text(encoding="utf-8"), "{ not json")
 
 

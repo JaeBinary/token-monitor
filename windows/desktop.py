@@ -3,7 +3,7 @@
 One header line holds the symbol, the title, the overall state and the window buttons; the body is white
 rounded sheets on the grey page, with TDS colours like the Front's dashboard. Pairing lists the Fronts
 found on the local network and takes the six-digit code in six cells. Network and agent work runs on
-background threads, so the window never stalls. The logic is shared with the command line (tokenmonitor.py).
+background threads, so the window never stalls. The logic is shared with the command line through control.py.
 
   token-monitor.exe                 open the window
   token-monitor.exe --uninstall     open it with the removal question (Windows Settings > Apps)
@@ -26,12 +26,12 @@ from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, QTimer, 
 from PySide6.QtGui import (QColor, QFont, QFontDatabase, QFontMetrics, QGuiApplication, QKeySequence, QPainter, QPen,
                            QPixmap, QPolygonF)
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QDialog, QFrame, QHBoxLayout, QLabel,
-                               QLineEdit, QPushButton, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget)
+                               QLineEdit, QPushButton, QScrollArea, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget)
 
-import app_icon
-import front_link
-import token_agent
-import tokenmonitor as core
+import icon
+import pairing
+import agent
+import control
 
 INK, BODY, SUB, FAINT = "#191f28", "#333d4b", "#6b7684", "#8b95a1"
 BLUE, BLUE_SOFT, RED, LINE = "#3182f6", "#e8f3ff", "#f04452", "#e5e8eb"
@@ -42,6 +42,12 @@ QWidget {font-family:"Pretendard";font-size:15px;font-weight:400;color:#191f28;}
 QWidget#root {background:#f2f4f6;}
 QLabel {background:transparent;}
 QFrame#sheet {background:#ffffff;border:0;border-radius:18px;}
+QScrollArea, QWidget#fronts {background:#ffffff;border:0;}
+QScrollBar:vertical {background:transparent;width:10px;}
+QScrollBar::handle:vertical {background:#d1d6db;border-radius:3px;min-height:28px;margin:0 0 0 4px;}
+QScrollBar::handle:vertical:hover {background:#8b95a1;}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {height:0;}
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {background:transparent;}
 QFrame#rule {background:#d1d6db;border:0;}
 QPushButton {min-height:22px;padding:9px 15px;border:0;border-radius:11px;background:#f2f4f6;color:#333d4b;
     font-weight:600;outline:none;}
@@ -68,6 +74,11 @@ QPushButton#windowTool:hover {background:#e5e8eb;}
 QPushButton#windowTool:pressed {background:#d1d6db;}
 QPushButton#closeTool:hover {background:#f04452;}
 QPushButton#closeTool:pressed {background:#d22030;}
+QPushButton:focus {background:#d1d6db;}
+QPushButton#primary:focus {background:#1b64da;}
+QPushButton#minor:focus {background:#90c2ff;}
+QPushButton#danger:focus {background:#feafb4;}
+QPushButton#destructive:focus {background:#d22030;}
 QLineEdit {border:0;border-radius:11px;padding:9px 12px;background:#f2f4f6;color:#191f28;font-weight:500;
     selection-background-color:#3182f6;selection-color:#ffffff;}
 QLineEdit:focus {background:#e8f3ff;}
@@ -99,6 +110,7 @@ def button(text: str, slot, kind: str | None = None) -> QPushButton:
     if kind:
         item.setObjectName(kind)
     item.setCursor(Qt.CursorShape.PointingHandCursor)
+    item.setFocusPolicy(Qt.FocusPolicy.TabFocus)    # the focus style then marks keyboard focus only
     item.setAutoDefault(False)
     item.clicked.connect(slot)
     return item
@@ -147,9 +159,9 @@ def symbol(kind: str, size: int, ratio: float) -> QPixmap:
         p.setPen(pen("#4e5968", 2))
         p.setBrush(QColor("#ffffff"))
         p.drawRoundedRect(QRectF(15, 9, 18, 30), 4, 4)
-        p.setPen(pen(app_icon.CLAUDE, 3))
+        p.setPen(pen(icon.CLAUDE, 3))
         p.drawLine(QPointF(20, 18), QPointF(28, 18))
-        p.setPen(pen(app_icon.CODEX, 3))
+        p.setPen(pen(icon.CODEX, 3))
         p.drawLine(QPointF(20, 24), QPointF(24, 24))
     p.end()
     return pix
@@ -192,6 +204,7 @@ class Check(QCheckBox):
     def __init__(self, title: str):
         super().__init__(title)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.setAccessibleName(title)
         self.setMinimumHeight(38)
 
@@ -205,9 +218,9 @@ class Check(QCheckBox):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         active = self.isEnabled()
-        if active and self.underMouse():
+        if active and (self.underMouse() or self.hasFocus()):
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor("#f2f4f6"))
+            p.setBrush(QColor(BLUE_SOFT if self.hasFocus() else "#f2f4f6"))
             p.drawRoundedRect(QRectF(self.rect()), 10, 10)
         x, y = 8.0, (self.height() - 20) / 2
         if self.isChecked():
@@ -260,9 +273,10 @@ class FrontRow(QPushButton):
         super().__init__()
         self.front = front
         self.setObjectName("frontRow")
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setCheckable(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        state ="연결 코드 표시 중" if front.get("pairing") else "다른 PC와 연결됨" if front.get("paired") else ""
+        state = "연결 코드 표시 중" if front.get("pairing") else "다른 PC와 연결됨" if front.get("paired") else ""
         self.detail = front["host"] + (f" · {state}" if state else "")
         self.setAccessibleName(f"{front.get('name') or 'Front'} {self.detail}")
 
@@ -463,47 +477,44 @@ class Relay(QObject):
 
 
 class Window(QWidget):
-    """A frameless window that keeps the native frame: Windows still resizes, snaps, rounds and shadows it,
-    while the body draws one header with its own buttons."""
+    """A borderless window that Windows still treats as a normal one: shadow, rounded corners and a thin border
+    on Windows 11, Alt+Space and taskbar minimize. The client area covers the whole window, so no frame shows
+    between the edge and the content (with a native frame left in place, a 1 px unpainted strip showed on the
+    left, right and bottom). The body draws one header with its own buttons; the size is fixed."""
 
     def __init__(self):
-        flags = Qt.WindowType
-        expanded = getattr(flags, "ExpandedClientAreaHint", None)
-        self.native = QApplication.platformName() == "windows" and expanded is not None
-        if self.native:
-            super().__init__(None, flags.Window | flags.CustomizeWindowHint | expanded | flags.NoTitleBarBackgroundHint)
-            self.setAttribute(Qt.WidgetAttribute.WA_ContentsMarginsRespectsSafeArea, False)
-        else:
-            super().__init__(None, flags.Window | flags.FramelessWindowHint)
+        super().__init__(None, Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
         self._press = None
+        self._framed = False
 
     def nativeEvent(self, event_type, message):
-        # Below the header, answer WM_NCHITTEST with HTCLIENT so a click arrives once, as a normal click.
-        if self.native:
+        if sys.platform == "win32":
             msg = wintypes.MSG.from_address(int(message))
-            if msg.message == 0x0084:
-                point = wintypes.POINT(ctypes.c_short(msg.lParam & 0xFFFF).value,
-                                       ctypes.c_short((msg.lParam >> 16) & 0xFFFF).value)
-                if ctypes.windll.user32.ScreenToClient(ctypes.c_void_p(msg.hWnd), ctypes.byref(point)):
-                    scale = self.devicePixelRatioF()
-                    x, y = point.x / scale, point.y / scale
-                    if 8 <= x < self.width() - 8 and HEADER <= y < self.height() - 8:
-                        return True, 1
+            if msg.message == 0x0083 and msg.wParam:    # WM_NCCALCSIZE: no frame, the client area is the window
+                return True, 0
+            if msg.message == 0x0084:                   # WM_NCHITTEST: all client; the header drag is ours
+                return True, 1
         return super().nativeEvent(event_type, message)
 
     def showEvent(self, event):
         super().showEvent(event)
-        if sys.platform != "win32":
+        if sys.platform != "win32" or self._framed or QApplication.platformName() != "windows":
             return
+        self._framed = True
         hwnd = ctypes.c_void_p(int(self.winId()))
-        user = ctypes.windll.user32
-        style = user.GetWindowLongW(hwnd, -16)
-        wanted = 0x00080000 | 0x00020000                # WS_SYSMENU | WS_MINIMIZEBOX: Alt+Space, taskbar minimize
-        if style & wanted != wanted:
-            user.SetWindowLongW(hwnd, -16, style | wanted)
+        user, dwm = ctypes.windll.user32, ctypes.windll.dwmapi
+        # WS_CAPTION brings the DWM shadow and rounding, WS_SYSMENU | WS_MINIMIZEBOX Alt+Space and taskbar
+        # minimize. WM_NCCALCSIZE above keeps the caption itself out of sight.
+        user.SetWindowLongW(hwnd, -16, user.GetWindowLongW(hwnd, -16) | 0x00C00000 | 0x00080000 | 0x00020000)
+        margins = (ctypes.c_int * 4)(1, 1, 1, 1)        # a frame of 1 px reaching into the client keeps the shadow
+        dwm.DwmExtendFrameIntoClientArea(hwnd, margins)
         if sys.getwindowsversion().build >= 22000:
-            corner = ctypes.c_int(2)                    # DWMWA_WINDOW_CORNER_PREFERENCE = DWMWCP_ROUND
-            ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(corner), ctypes.sizeof(corner))
+            # DWMWA_WINDOW_CORNER_PREFERENCE = round; DWMWA_BORDER_COLOR = #e5e8eb instead of the dark default
+            for attribute, value in ((33, 2), (34, 0x00EBE8E5)):
+                setting = ctypes.c_int(value)
+                dwm.DwmSetWindowAttribute(hwnd, attribute, ctypes.byref(setting), ctypes.sizeof(setting))
+        # SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED: apply the new frame now
+        user.SetWindowPos(hwnd, None, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020)
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton and event.position().y() < HEADER:
@@ -533,10 +544,10 @@ class Monitor(Window):
         self.fronts: list[FrontRow] = []
         self.refreshing = False
         self.setObjectName("root")
-        self.setWindowTitle(core.APP_NAME)
-        self.setWindowIcon(app_icon.icon())
+        self.setWindowTitle(control.APP_NAME)
+        self.setWindowIcon(icon.window_icon())
         self.setStyleSheet(STYLE)
-        self.setFixedSize(880, 560)
+        self.setFixedSize(880, 520)
 
         root = QVBoxLayout(self)
         root.setContentsMargins(22, 13, 22, 20)
@@ -545,12 +556,12 @@ class Monitor(Window):
         top.setSpacing(10)
         logo = QLabel()
         ratio = self.devicePixelRatioF()
-        mark = QPixmap.fromImage(app_icon.render(round(30 * ratio)))
+        mark = QPixmap.fromImage(icon.render(round(30 * ratio)))
         mark.setDevicePixelRatio(ratio)
         logo.setPixmap(mark)
         top.addWidget(logo)
-        top.addWidget(label(core.APP_NAME, 21, INK, 700))
-        version = label(token_agent.VERSION, 13, FAINT, 600)
+        top.addWidget(label(control.APP_NAME, 21, INK, 700))
+        version = label(agent.VERSION, 13, FAINT, 600)
         version.setContentsMargins(0, 5, 0, 0)
         top.addWidget(version)
         top.addStretch()
@@ -604,7 +615,7 @@ class Monitor(Window):
     def start(self) -> None:
         if self.for_uninstall:
             self.uninstall()
-        elif core.paired_front():
+        elif control.paired_front():
             self.show_status_page(first=True)
         else:
             self.show_setup_page()
@@ -637,16 +648,23 @@ class Monitor(Window):
         self.front_group = QButtonGroup(self)
         self.front_group.setExclusive(True)
         self.front_group.buttonToggled.connect(lambda *_: self.update_connect())
-        self.front_box = QVBoxLayout()
+        self.front_list = QScrollArea()
+        self.front_list.setWidgetResizable(True)
+        self.front_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        rows = QWidget()
+        rows.setObjectName("fronts")
+        self.front_box = QVBoxLayout(rows)
+        self.front_box.setContentsMargins(0, 0, 0, 0)
+        self.front_box.setAlignment(Qt.AlignmentFlag.AlignTop)
         self.front_box.setSpacing(4)
-        area.addLayout(self.front_box)
         self.front_note = label("", 14, SUB, wrap=True)
-        area.addWidget(self.front_note)
-        area.addStretch()
+        self.front_box.addWidget(self.front_note)
+        self.front_list.setWidget(rows)
+        area.addWidget(self.front_list, 1)
         manual = QHBoxLayout()
         manual.setSpacing(8)
         self.manual = QLineEdit()
-        self.manual.setPlaceholderText("IP 주소로 찾기 (예: 192.168.0.66)")
+        self.manual.setPlaceholderText("IP 주소로 찾기 (예: 192.168.1.10)")
         self.manual.setAccessibleName("Front IP 주소")
         self.manual.returnPressed.connect(self.find_address)
         manual.addWidget(self.manual, 1)
@@ -682,38 +700,43 @@ class Monitor(Window):
     def show_setup_page(self) -> None:
         self.timer.stop()
         self.stack.setCurrentIndex(0)
-        paired = bool(core.paired_front()) and not self.offline
+        paired = not self.offline and bool(control.paired_front())
         self.back_button.setVisible(paired)
         self.pill.set("idle", "다시 연결" if paired else "연결 전")
-        state = "none" if self.offline else core.current_statusline()
+        state = "none" if self.offline else control.current_statusline()
         self.use_statusline.setEnabled(state != "unknown")
         self.use_statusline.setChecked(state in ("none", "ours"))
         self.use_statusline.setToolTip({"other": "다른 상태줄이 설정돼 있습니다. 선택하면 바꾸고 원래 설정은 백업합니다.",
                                         "unknown": "Claude Code 설정 파일을 읽지 못했습니다."}.get(state, ""))
-        self.use_autostart.setChecked(self.offline or not core.paired_front() or core.startup_registered())
+        self.use_autostart.setChecked(not paired or control.startup_registered())
         self.code.set_value("")
         self.code_error.setText("")
         self.code.setFocus()
         if not self.offline:
             self.search()
 
-    def show_fronts(self, fronts: list[dict]) -> None:
+    def show_fronts(self, fronts: list[dict], *, manual: bool = False) -> None:
         for row in self.fronts:
             self.front_group.removeButton(row)
+            self.front_box.removeWidget(row)
+            row.hide()
             row.deleteLater()
         self.fronts = []
+        # Keep the selected device visible even when the list needs scrolling.
+        if not manual:
+            fronts = sorted(fronts, key=lambda front: not front.get("pairing"))
         for front in fronts:
             row = FrontRow(front)
             self.front_group.addButton(row)
-            self.front_box.addWidget(row)
+            self.front_box.insertWidget(len(self.fronts), row)
             self.fronts.append(row)
+        self.front_list.verticalScrollBar().setValue(0)
         if self.fronts:
-            pick = next((r for r in self.fronts if r.front.get("pairing")), self.fronts[0])
-            pick.setChecked(True)
+            self.fronts[0].setChecked(True)
             self.front_note.setText("")
         else:
-            self.front_note.setText("Front를 찾지 못했습니다. Front에서 Token Monitor 앱이 켜져 있고 이 PC와 같은 Wi-Fi에 "
-                                    "있는지 확인한 뒤 다시 찾거나 IP 주소를 입력하세요.")
+            self.front_note.setText("Front를 찾지 못했습니다. 두 기기의 Wi-Fi를 확인하고 Front에서 ‘Agentic AI 실시간 사용량’을 "
+                                    "여세요. 다시 찾거나 Front의 IP 주소를 입력하세요.")
         self.update_connect()
 
     def search(self) -> None:
@@ -727,7 +750,7 @@ class Monitor(Window):
             self.search_button.setText("다시 찾기")
             self.show_fronts([] if isinstance(result, Exception) else result)
 
-        self.run(front_link.discover, done)
+        self.run(pairing.discover, done)
 
     def find_address(self) -> None:
         address = self.manual.text().strip()
@@ -737,12 +760,12 @@ class Monitor(Window):
         def done(result):
             if isinstance(result, dict):
                 known = [r.front for r in self.fronts if r.front["host"] != result["host"]]
-                self.show_fronts([result] + known)
+                self.show_fronts([result] + known, manual=True)
                 self.manual.clear()
             else:
                 self.front_note.setText(f"{address}에서 Front가 응답하지 않습니다.")
 
-        self.run(lambda: front_link.hello(address, timeout=2.0), done)
+        self.run(lambda: pairing.hello(address, timeout=2.0), done)
 
     def selected_front(self) -> dict | None:
         row = self.front_group.checkedButton()
@@ -756,22 +779,26 @@ class Monitor(Window):
         if not front or len(self.code.value) != 6 or not self.pair_button.isEnabled():
             return
         code, statusline, autostart = self.code.value, self.use_statusline.isChecked(), self.use_autostart.isChecked()
-        self.pair_button.setEnabled(False)
+        # Keep the selected device and code fixed while this request is in flight.
+        setup_page = self.stack.currentWidget()
+        setup_page.setEnabled(False)
         self.pair_button.setText("연결 중…")
         self.code_error.setText("")
 
         def job():
-            key = front_link.pair(front["host"], code)
-            core.finish_pairing(front, key, autostart)
+            key = pairing.pair(front["host"], code)
+            control.finish_pairing(front, key, autostart)
             if statusline:
-                core.apply_statusline(True)
+                control.apply_statusline(True)
             return front
 
         def done(result):
+            setup_page.setEnabled(True)
             self.pair_button.setText("연결")
             if isinstance(result, Exception):
                 self.code_error.setText(str(result))
                 self.code.set_error(True)
+                self.code.setFocus()
                 self.update_connect()
                 return
             self.show_status_page(notice=f"{result.get('name') or 'Front'}와 연결했습니다. Front 화면에 곧 사용량이 표시됩니다.")
@@ -811,7 +838,7 @@ class Monitor(Window):
 
         pair = QHBoxLayout()
         pair.setSpacing(14)
-        agent, area = sheet(8)
+        agent_sheet, area = sheet(8)
         head = QHBoxLayout()
         head.addWidget(label("에이전트", 17, INK, 700), 1)
         self.agent_pill = Pill()
@@ -837,7 +864,7 @@ class Monitor(Window):
         area.addStretch()
         self.line_button = button("설정", self.toggle_statusline, "minor")
         area.addWidget(self.line_button)
-        pair.addWidget(agent, 1)
+        pair.addWidget(agent_sheet, 1)
         pair.addWidget(line, 1)
         col.addLayout(pair, 1)
 
@@ -852,17 +879,17 @@ class Monitor(Window):
 
     def show_status_page(self, notice: str = "", first: bool = False) -> None:
         self.stack.setCurrentIndex(1)
-        cfg = core.paired_front()
+        cfg = control.paired_front()
         self.front_name.setText(cfg.get("frontName") or "Front")
-        self.front_detail.setText(core.front_host(cfg))
+        self.front_detail.setText(control.front_host(cfg))
         self.front_pill.set("busy", "확인 중")
         self.pill.set("busy", "확인 중")
         self.notice.setText(notice)
         self.notice.setVisible(bool(notice))
         if notice:
             QTimer.singleShot(10000, self.notice.hide)
-        if first and not core.agent_running():
-            self.run(core.restart_agent, lambda _: self.refresh())    # opened the window: make sure it runs
+        if first and not control.agent_running():
+            self.run(control.restart_agent, lambda _: self.refresh())    # opened the window: make sure it runs
         else:
             self.refresh()
         self.timer.start()
@@ -873,12 +900,12 @@ class Monitor(Window):
         self.refreshing = True
 
         def job():
-            cfg = core.paired_front()
-            host = core.front_host(cfg)
+            cfg = control.paired_front()
+            host = control.front_host(cfg)
             return {"name": cfg.get("frontName") or "Front", "host": host,
-                    "reply": front_link.hello(host, timeout=1.5) if host else None,
-                    "running": core.agent_running(), "link": core.link_state(),
-                    "line": core.current_statusline(), "autostart": core.startup_registered()}
+                    "reply": pairing.hello(host, timeout=1.5) if host else None,
+                    "running": control.agent_running(), "link": control.link_state(),
+                    "line": control.current_statusline(), "autostart": control.startup_registered()}
 
         def done(result):
             self.refreshing = False
@@ -935,14 +962,14 @@ class Monitor(Window):
             self.restart_button.setEnabled(True)
             self.refresh()
 
-        self.run(core.restart_agent, done)
+        self.run(control.restart_agent, done)
 
     def set_autostart(self, checked: bool) -> None:
-        (core.register_startup if checked else core.unregister_startup)()
+        (control.register_startup if checked else control.unregister_startup)()
         self.refresh()
 
     def toggle_statusline(self) -> None:
-        line = core.current_statusline()
+        line = control.current_statusline()
         if line == "other":
             ask = Dialog(self, "Claude Code 상태줄을 바꿀까요?",
                          "지금 다른 프로그램이 상태줄을 쓰고 있습니다. Token Monitor로 바꾸고, 원래 설정은 "
@@ -950,13 +977,13 @@ class Monitor(Window):
             if ask.exec() != QDialog.DialogCode.Accepted:
                 return
         try:
-            core.apply_statusline(line != "ours")
+            control.apply_statusline(line != "ours")
         except (OSError, ValueError) as err:
             Dialog(self, "상태줄을 바꾸지 못했습니다", str(err), [("확인", "primary", True)]).exec()
         self.refresh()
 
     def open_folder(self) -> None:
-        folder = token_agent.data_dir()
+        folder = agent.data_dir()
         folder.mkdir(parents=True, exist_ok=True)
         os.startfile(folder)
 
@@ -977,31 +1004,31 @@ class Monitor(Window):
                 Dialog(self, "제거하지 못했습니다", str(result), [("확인", "primary", True)]).exec()
                 return
             Dialog(self, "제거했습니다", "이 창을 닫으면 프로그램 폴더도 지웁니다.", [("닫기", "primary", True)]).exec()
-            core.schedule_folder_removal(keep_data=False)
+            control.schedule_folder_removal(keep_data=False)
             QApplication.quit()
 
-        self.run(lambda: core.remove_installation(keep_data=False), done)
+        self.run(lambda: control.remove_installation(keep_data=False), done)
 
 
 def resource_dir() -> Path:
-    return Path(getattr(sys, "_MEIPASS", "")) if core.FROZEN else Path(__file__).resolve().parent.parent / "brand"
+    return Path(getattr(sys, "_MEIPASS", "")) if control.FROZEN else Path(__file__).resolve().parent.parent / "brand"
 
 
 def preview(folder: Path) -> int:
     """Both pages with sample data, for the README and for checking the layout without a Front."""
     window = Monitor(offline=True)
     window.show_setup_page()
-    window.show_fronts([{"host": "192.168.0.66", "name": "JBK-Front", "pairing": True},
-                        {"host": "192.168.0.71", "name": "Front", "paired": True}])
-    window.code.set_value("5750")
+    front = {"host": "192.168.1.10", "name": "Toss Front"}
+    window.show_fronts([{**front, "pairing": True}])
+    window.code.set_value("123456")
     window.show()
     QApplication.processEvents()
     folder.mkdir(parents=True, exist_ok=True)
     window.grab().save(str(folder / "desktop-setup.png"))
     window.stack.setCurrentIndex(1)
-    window.apply_status({"name": "JBK-Front", "host": "192.168.0.66", "reply": {"version": token_agent.VERSION},
+    window.apply_status({**front, "reply": {"version": agent.VERSION},
                          "running": True, "link": (True, "20:46"), "line": "ours", "autostart": True})
-    window.notice.setText("JBK-Front와 연결했습니다. Front 화면에 곧 사용량이 표시됩니다.")
+    window.notice.setText(f"{front['name']}와 연결했습니다. Front 화면에 곧 사용량이 표시됩니다.")
     window.notice.show()
     QApplication.processEvents()
     window.grab().save(str(folder / "desktop-status.png"))
@@ -1029,7 +1056,7 @@ def main() -> int:
     for font in sorted(fonts.glob("Pretendard-*.ttf")):
         QFontDatabase.addApplicationFont(str(font))
     app.setFont(QFont("Pretendard", 11))
-    app.setWindowIcon(app_icon.icon())
+    app.setWindowIcon(icon.window_icon())
     if "--preview" in sys.argv:
         return preview(Path(sys.argv[sys.argv.index("--preview") + 1]))
     window = Monitor(uninstall="--uninstall" in sys.argv)

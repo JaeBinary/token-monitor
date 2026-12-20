@@ -6,7 +6,7 @@ from pathlib import Path
 from PyInstaller.utils.win32.versioninfo import (FixedFileInfo, StringFileInfo, StringStruct, StringTable, VarFileInfo,
                                                  VarStruct, VSVersionInfo)
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def version_info(description: str, filename: str) -> VSVersionInfo:

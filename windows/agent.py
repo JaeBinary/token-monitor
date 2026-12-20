@@ -31,9 +31,9 @@ from pathlib import Path
 
 if not getattr(sys, "frozen", False):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I leaves the script's folder off sys.path
-import front_link  # noqa: E402
+import pairing  # noqa: E402
 
-VERSION = "1.4.0"
+VERSION = "1.4.1"
 CODEX_LIMIT_SECONDS = 60.0  # how often the Codex account limits are read from the app-server
 PUSH_TIMEOUT_SECONDS = 8.0  # long enough to ride out TCP retransmits while the Front's radio is briefly away
 REDISCOVER_AFTER = 60.0     # pushes failing this long: look for the paired Front at a new address
@@ -55,7 +55,7 @@ def data_dir() -> Path:
 
 
 def claude_status_file() -> Path:
-    """Written by claude_statusline.py when it is configured as the Claude Code status line."""
+    """Written by statusline.py when Claude Code runs the CLI's statusline command."""
     return data_dir() / "claude-status.json"
 
 
@@ -648,7 +648,7 @@ class Pusher:
 
 def find_front(config: Path, front_id: str, url: str) -> None:
     """Runs in the background after pushes kept failing; the config reload picks up a new address."""
-    moved = front_link.relocate(config, front_id, url)
+    moved = pairing.relocate(config, front_id, url)
     if moved:
         logging.info("Front found at a new address: %s", moved)
 

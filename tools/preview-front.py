@@ -1,8 +1,8 @@
 """Renders the dashboard on the PC the way JBK-Front shows it (800 x 1280 px, scale 1.75).
 
-    python -I tools/preview-ui.py            # live snapshot from agent/token_agent.py --print
-    python -I tools/preview-ui.py --demo     # made-up limits covering every pace state
-    python -I tools/preview-ui.py --dark     # either of the above in the dark theme
+    python -I tools/preview-front.py         # live snapshot from windows/agent.py --print
+    python -I tools/preview-front.py --demo  # made-up limits covering every pace state
+    python -I tools/preview-front.py --dark  # either of the above in the dark theme
 
 Writes .build/preview-shots/<live|demo>[-dark].png using headless Edge (or Chrome).
 """
@@ -45,7 +45,7 @@ def main() -> int:
     if args.demo:
         snapshot = demo_snapshot()
     else:
-        printed = subprocess.run([sys.executable, "-I", str(ROOT / "agent" / "token_agent.py"), "--print"],
+        printed = subprocess.run([sys.executable, "-I", str(ROOT / "windows" / "agent.py"), "--print"],
                                  capture_output=True, text=True, encoding="utf-8", check=True)
         snapshot = json.loads(printed.stdout)
 
@@ -65,7 +65,7 @@ def main() -> int:
     device = ("<script>Object.defineProperty(window,'innerWidth',{get:()=>457.14});"
               "Object.defineProperty(window,'innerHeight',{get:()=>731.43});</script>"
               "<style>#stage{left:228.57px!important;top:365.71px!important}</style>")
-    feed = (f"<script>TokenMonitor.status(JSON.stringify({{address:'192.168.0.66',port:9000,keySet:true,theme:'{theme}'}}));"
+    feed = (f"<script>TokenMonitor.status(JSON.stringify({{address:'192.168.1.10',port:9000,keySet:true,theme:'{theme}'}}));"
             f"TokenMonitor.snapshot({json.dumps(json.dumps(snapshot))});</script>")
     page = page.replace("</head>", device + "\n</head>").replace("</body>", feed + "\n</body>")
     (OUT / "preview.html").write_text(page, encoding="utf-8")

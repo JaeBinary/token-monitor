@@ -2,7 +2,7 @@
 # Creates %LOCALAPPDATA%\TokenMonitor\agent.json (Front address + access key) for the PC agent.
 param([string]$Device='', [switch]$NoHome)
 $ErrorActionPreference='Stop'
-$root=$PSScriptRoot
+$root=Split-Path -Parent $PSScriptRoot      # the project folder above scripts\
 $package='com.jaebinary.tokenmonitor'
 $activity="$package/.MainActivity"
 

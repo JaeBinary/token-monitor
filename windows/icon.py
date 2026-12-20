@@ -1,6 +1,6 @@
 """The Token Monitor symbol: two remaining-quota meters, Claude orange and Codex blue, on a dark tile.
 
-One drawing serves the window icon at run time and the .ico written at build time (packaging/make_icon.py).
+One drawing serves the window icon at run time and the .ico written at build time (windows/packaging/make_icon.py).
 android/res/drawable/ic_monitor.xml is the same drawing as an Android vector, on the same 48-unit grid.
 """
 
@@ -40,7 +40,7 @@ def render(size: int) -> QImage:
     return image
 
 
-def icon() -> QIcon:
+def window_icon() -> QIcon:
     result = QIcon()
     for size in ICO_SIZES:
         result.addPixmap(QPixmap.fromImage(render(size)))

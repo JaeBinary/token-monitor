@@ -1,15 +1,15 @@
 # Pins the Front's current Wi-Fi network to one access point (BSSID), so Android stops roaming between the
 # router's 2.4 GHz and 5 GHz radios, or removes the pin. Builds tools\WifiPin.java and runs it on the Front.
-#   .\pin-front-wifi.ps1                            show the network and its pin
-#   .\pin-front-wifi.ps1 -Bssid aa:bb:cc:dd:ee:ff   pin it (BSSIDs: adb shell cmd wifi list-scan-results)
-#   .\pin-front-wifi.ps1 -Clear                     remove the pin
-param([string]$Bssid='', [switch]$Clear, [string]$Device='', [string]$Tools=(Join-Path $PSScriptRoot '.tools'))
+#   .\scripts\pin-front-wifi.ps1                            show the network and its pin
+#   .\scripts\pin-front-wifi.ps1 -Bssid aa:bb:cc:dd:ee:ff   pin it (BSSIDs: adb shell cmd wifi list-scan-results)
+#   .\scripts\pin-front-wifi.ps1 -Clear                     remove the pin
+param([string]$Bssid='', [switch]$Clear, [string]$Device='', [string]$Tools=(Join-Path (Split-Path -Parent $PSScriptRoot) '.tools'))
 $ErrorActionPreference='Stop'
-$root=$PSScriptRoot
+$root=Split-Path -Parent $PSScriptRoot      # the project folder above scripts\
 $platform=Join-Path $Tools 'platform\android-11\android.jar'
 $toolsDir=Join-Path $Tools 'tools\android-14'
 $javaDir=Join-Path $Tools 'java\jdk-17.0.21.1+2\bin'
-if (!(Test-Path -LiteralPath $platform) -or !(Test-Path -LiteralPath "$javaDir\java.exe")) { throw 'Run prepare-tools.ps1 first.' }
+if (!(Test-Path -LiteralPath $platform) -or !(Test-Path -LiteralPath "$javaDir\java.exe")) { throw 'Run scripts\prepare-tools.ps1 first.' }
 if ($Bssid -and $Clear) { throw 'Use -Bssid or -Clear, not both.' }
 $action = if ($Clear) { @('clear') } elseif ($Bssid) { @('pin', $Bssid) } else { @('show') }
 

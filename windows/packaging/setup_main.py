@@ -1,6 +1,6 @@
 """token-monitor-setup.exe: installs Token Monitor for the current Windows user, then opens its window.
 
-The payload is the program folder (packaging/tokenmonitor.spec): token-monitor.exe (the window),
+The payload is the program folder (windows/packaging/tokenmonitor.spec): token-monitor.exe (the window),
 token-monitor-agent.exe and token-monitor-cli.exe. It goes to %LOCALAPPDATA%\\Programs\\TokenMonitor, so no
 administrator rights are needed, and a newer setup replaces it in place. The setup has no window of its own
 and reports a failure in a message box. With arguments it runs token-monitor-cli.exe with them instead of

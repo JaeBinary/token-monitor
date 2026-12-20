@@ -1,4 +1,4 @@
-"""Unit tests for agent/token_agent.py (run: python -I -m unittest discover -s tests)."""
+"""Unit tests for windows/agent.py (run: python -I -m unittest discover -s tests)."""
 
 import http.server
 import json
@@ -11,8 +11,8 @@ import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "agent"))
-import token_agent as ta  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "windows"))
+import agent as ta  # noqa: E402
 
 
 def iso(ts: float) -> str:
