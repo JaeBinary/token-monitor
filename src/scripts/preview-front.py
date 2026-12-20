@@ -4,7 +4,7 @@
     python -I src/scripts/preview-front.py --demo  # made-up limits covering every pace state
     python -I src/scripts/preview-front.py --dark  # either of the above in the dark theme
 
-Writes src/.local/build/preview-shots/<live|demo>[-dark].png using headless Edge (or Chrome).
+Writes .local/build/preview-shots/<live|demo>[-dark].png using headless Edge (or Chrome).
 """
 
 import argparse
@@ -15,8 +15,9 @@ import sys
 import time
 from pathlib import Path
 
-SOURCE = Path(__file__).resolve().parent.parent
-OUT = SOURCE / ".local" / "build" / "preview"
+ROOT = Path(__file__).resolve().parents[2]
+SOURCE = ROOT / "src"
+OUT = ROOT / ".local" / "build" / "preview"
 BROWSERS = [Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"),
             Path(r"C:\Program Files\Google\Chrome\Application\chrome.exe")]
 
@@ -54,10 +55,10 @@ def main() -> int:
     shutil.copytree(SOURCE / "android" / "assets" / "ui", OUT)
     (OUT / "fonts").mkdir()
     for font in ("Pretendard-Regular.ttf", "Pretendard-Medium.ttf", "Pretendard-SemiBold.ttf", "Pretendard-Bold.ttf"):
-        shutil.copy(SOURCE / "brand" / "fonts" / font, OUT / "fonts")
+        shutil.copy(ROOT / "assets" / "fonts" / font, OUT / "fonts")
     (OUT / "icons").mkdir()
     for icon in ("claude-96.png", "codex-96.png"):
-        shutil.copy(SOURCE / "brand" / "icons" / icon, OUT / "icons")
+        shutil.copy(ROOT / "assets" / "icons" / icon, OUT / "icons")
 
     page = (OUT / "index.html").read_text(encoding="utf-8")
     # Headless browsers will not open a window narrower than ~500 px, so pin the device's

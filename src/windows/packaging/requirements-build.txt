@@ -1,4 +1,4 @@
-# Build-time only: src/scripts/build-windows.ps1 installs these into src\.local\tools\pyinstaller (Windows x64, CPython 3.14 wheels).
+# Build-time only: src/scripts/build-windows.ps1 installs these into .local\tools\pyinstaller (Windows x64, CPython 3.14 wheels).
 # The agent and the command line use the standard library; the desktop window uses Qt Widgets (PySide6).
 --only-binary=:all:
 --require-hashes

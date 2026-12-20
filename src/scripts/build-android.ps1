@@ -4,7 +4,7 @@ param([string]$Tools)
 $ErrorActionPreference='Stop'
 $source=Split-Path -Parent $PSScriptRoot
 $root=Split-Path -Parent $source
-if (!$Tools) { $Tools=Join-Path $source '.local\tools' }
+if (!$Tools) { $Tools=Join-Path $root '.local\tools' }
 $platform=Join-Path $Tools 'platform\android-11\android.jar'
 $toolsDir=Join-Path $Tools 'tools\android-14'
 $javaDir=Join-Path $Tools 'java\jdk-17.0.21.1+2\bin'
@@ -15,7 +15,7 @@ function Invoke-Checked([string]$Exe, [string[]]$Parameters) {
     if ($LASTEXITCODE -ne 0) { throw "Build command failed ($LASTEXITCODE): $Exe" }
 }
 
-$release=Get-Content -Raw -Encoding UTF8 -LiteralPath "$source\release.json" | ConvertFrom-Json
+$release=Get-Content -Raw -Encoding UTF8 -LiteralPath "$root\release.json" | ConvertFrom-Json
 [xml]$manifest=Get-Content -Raw -Encoding UTF8 -LiteralPath "$source\android\AndroidManifest.xml"
 if ($manifest.manifest.versionName -cne $release.version -or [int]$manifest.manifest.versionCode -ne $release.androidCode) {
     throw 'release.json and AndroidManifest.xml disagree on the version'
@@ -33,7 +33,7 @@ if (!(Test-Path -LiteralPath $ks)) {
         '-alias','tokenmonitor','-keyalg','RSA','-keysize','3072','-validity','10000','-dname','CN=Token Monitor, O=jaebinary')
 }
 
-$work=Join-Path $source ('.local\build\android-'+[guid]::NewGuid().ToString('N'))
+$work=Join-Path $root ('.local\build\android-'+[guid]::NewGuid().ToString('N'))
 [IO.Directory]::CreateDirectory($work) | Out-Null
 try {
     $classes=Join-Path $work 'classes'
@@ -44,11 +44,11 @@ try {
     Copy-Item -Recurse -LiteralPath "$source\android\assets\ui" -Destination "$assets\ui"
     [IO.Directory]::CreateDirectory("$assets\ui\fonts") | Out-Null
     foreach ($font in 'Pretendard-Regular.ttf','Pretendard-Medium.ttf','Pretendard-SemiBold.ttf','Pretendard-Bold.ttf','OFL.txt') {
-        Copy-Item -LiteralPath "$source\brand\fonts\$font" -Destination "$assets\ui\fonts"
+        Copy-Item -LiteralPath "$root\assets\fonts\$font" -Destination "$assets\ui\fonts"
     }
     [IO.Directory]::CreateDirectory("$assets\ui\icons") | Out-Null
     foreach ($icon in 'claude-96.png','codex-96.png') {
-        Copy-Item -LiteralPath "$source\brand\icons\$icon" -Destination "$assets\ui\icons"
+        Copy-Item -LiteralPath "$root\assets\icons\$icon" -Destination "$assets\ui\icons"
     }
 
     $src=@(Get-ChildItem -LiteralPath "$source\android\src" -Filter '*.java' | ForEach-Object { $_.FullName })

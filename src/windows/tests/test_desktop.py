@@ -29,6 +29,13 @@ class Window(unittest.TestCase):
         self.window.close()
         self.window.deleteLater()
 
+    def test_fonts_are_available_from_source_and_packaged_paths(self):
+        assets = self.desktop.resource_dir()
+        for weight in ("Regular", "Medium", "SemiBold", "Bold"):
+            self.assertTrue((assets / "fonts" / f"Pretendard-{weight}.ttf").is_file())
+        with mock.patch.object(self.desktop.control, "FROZEN", True), mock.patch.object(sys, "_MEIPASS", "bundle", create=True):
+            self.assertEqual(self.desktop.resource_dir(), Path("bundle"))
+
     def test_code_input_keeps_six_digits(self):
         self.window.code.set_value("12a 34 5678")
         self.assertEqual(self.window.code.value, "123456")

@@ -10,10 +10,10 @@ import sys
 sys.path.insert(0, SPECPATH)
 from versioninfo import version_info  # noqa: E402
 
-ROOT = os.path.abspath(os.path.join(SPECPATH, "..", ".."))
-SOURCE = os.path.join(ROOT, "windows")
+ROOT = os.path.abspath(os.path.join(SPECPATH, "..", "..", ".."))
+SOURCE = os.path.join(ROOT, "src", "windows")
 ICON = os.path.join(os.environ["TOKEN_MONITOR_BUILD"], "token-monitor.ico")
-FONTS = [(os.path.join(ROOT, "brand", "fonts", name), "fonts")
+FONTS = [(os.path.join(ROOT, "assets", "fonts", name), "fonts")
          for name in ("Pretendard-Regular.ttf", "Pretendard-Medium.ttf", "Pretendard-SemiBold.ttf",
                       "Pretendard-Bold.ttf", "OFL.txt")]
 NO_QT = ["tkinter", "PySide6", "shiboken6"]

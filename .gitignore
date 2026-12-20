@@ -1,9 +1,10 @@
 # Local tools, intermediate files and previous builds
-/src/.local/
+/.local/
 __pycache__/
 *.log
 
 # Keep caches from older checkouts out of Git as well.
+/src/.local/
 /.build/
 /.tools/
 /dist/
@@ -14,6 +15,6 @@ __pycache__/
 !/download/token-monitor-setup.exe
 
 # Source images the 96 px card icons were made from; the build uses only the 96 px files
-/src/brand/icons/claude.png
-/src/brand/icons/codex-lobehub-dark-color.png
-/src/brand/make-icons.ps1
+/assets/icons/claude.png
+/assets/icons/codex-lobehub-dark-color.png
+/src/scripts/make-icons.ps1

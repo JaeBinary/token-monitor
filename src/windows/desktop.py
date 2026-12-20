@@ -1011,7 +1011,7 @@ class Monitor(Window):
 
 
 def resource_dir() -> Path:
-    return Path(getattr(sys, "_MEIPASS", "")) if control.FROZEN else Path(__file__).resolve().parent.parent / "brand"
+    return Path(getattr(sys, "_MEIPASS", "")) if control.FROZEN else Path(__file__).resolve().parents[2] / "assets"
 
 
 def preview(folder: Path) -> int:

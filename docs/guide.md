@@ -1,10 +1,10 @@
 # Token Monitor 사용법
 
-[처음 설치하기](../../README.md) · [개발 및 빌드](development.md)
+[처음 설치하기](../README.md) · [개발 및 빌드](development.md)
 
 ## PC와 Front 연결
 
-[download](../../download/)의 [APK](../../download/token-monitor.apk)는 토스 프론트에 설치하고, [설치 EXE](../../download/token-monitor-setup.exe)는 Windows PC에서 실행하세요. PC 창, 에이전트와 명령줄 프로그램이 함께 설치됩니다. Python이나 adb를 따로 설치하거나 `.ps1` 파일을 실행할 필요가 없습니다.
+[download](../download/)의 [APK](../download/token-monitor.apk)는 토스 프론트에 설치하고, [설치 EXE](../download/token-monitor-setup.exe)는 Windows PC에서 실행하세요. PC 창, 에이전트와 명령줄 프로그램이 함께 설치됩니다. Python이나 adb를 따로 설치하거나 `.ps1` 파일을 실행할 필요가 없습니다.
 
 Front와 PC를 서로 통신할 수 있는 같은 Wi-Fi에 연결하세요. 사용량을 보려면 해당 PC에서 Claude Code 또는 Codex를 사용해야 합니다. 이 두 도구는 설치 파일에 포함되지 않습니다.
 

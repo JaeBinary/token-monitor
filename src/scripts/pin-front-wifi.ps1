@@ -5,8 +5,8 @@
 #   .\src\scripts\pin-front-wifi.ps1 -Clear                     remove the pin
 param([string]$Bssid='', [switch]$Clear, [string]$Device='', [string]$Tools)
 $ErrorActionPreference='Stop'
-$source=Split-Path -Parent $PSScriptRoot
-if (!$Tools) { $Tools=Join-Path $source '.local\tools' }
+$root=Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+if (!$Tools) { $Tools=Join-Path $root '.local\tools' }
 $platform=Join-Path $Tools 'platform\android-11\android.jar'
 $toolsDir=Join-Path $Tools 'tools\android-14'
 $javaDir=Join-Path $Tools 'java\jdk-17.0.21.1+2\bin'
@@ -37,7 +37,7 @@ if (!$Device) {
     }
 }
 
-$work=Join-Path $source ('.local\build\wifi-pin-'+[guid]::NewGuid().ToString('N'))
+$work=Join-Path $root ('.local\build\wifi-pin-'+[guid]::NewGuid().ToString('N'))
 $remote='/data/local/tmp/wifi-pin.jar'
 [IO.Directory]::CreateDirectory("$work\classes") | Out-Null
 try {
