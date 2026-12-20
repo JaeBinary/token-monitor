@@ -227,6 +227,7 @@ class Summary(unittest.TestCase):
         self.assertEqual(s["week"][-1]["total"], 200)
         self.assertEqual(s["burnPerMin"], 20)
         self.assertEqual(len(s["active"]), 1)
+        self.assertNotIn("project", s["active"][0])                 # folder names stay on the PC
 
     def test_block_starts_at_hour_and_resets_after_gap(self):
         hour = 1_800_000_000 - 1_800_000_000 % 3600

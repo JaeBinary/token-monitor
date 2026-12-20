@@ -100,6 +100,7 @@ def pen(color: str, width: float = 1.6) -> QPen:
 
 def label(text: str, size: int = 15, color: str = INK, weight: int = 400, wrap: bool = False) -> QLabel:
     item = QLabel(text)
+    item.setTextFormat(Qt.TextFormat.PlainText)     # names and errors come from the network: never rich text
     item.setStyleSheet(f"font-size:{size}px;color:{color};font-weight:{weight};")
     item.setWordWrap(wrap)
     return item
@@ -879,6 +880,7 @@ class Monitor(Window):
 
     def show_status_page(self, notice: str = "", first: bool = False) -> None:
         self.stack.setCurrentIndex(1)
+        clear_focus()
         cfg = control.paired_front()
         self.front_name.setText(cfg.get("frontName") or "Front")
         self.front_detail.setText(control.front_host(cfg))
@@ -1010,6 +1012,13 @@ class Monitor(Window):
         self.run(lambda: control.remove_installation(keep_data=False), done)
 
 
+def clear_focus() -> None:
+    """Hiding the focused code input hands focus to the next button, which would show the keyboard focus style."""
+    focused = QApplication.focusWidget()
+    if focused:
+        focused.clearFocus()
+
+
 def resource_dir() -> Path:
     return Path(getattr(sys, "_MEIPASS", "")) if control.FROZEN else Path(__file__).resolve().parents[2] / "assets"
 
@@ -1026,6 +1035,7 @@ def preview(folder: Path) -> int:
     folder.mkdir(parents=True, exist_ok=True)
     window.grab().save(str(folder / "desktop-setup.png"))
     window.stack.setCurrentIndex(1)
+    clear_focus()
     window.apply_status({**front, "reply": {"version": agent.VERSION},
                          "running": True, "link": (True, "20:46"), "line": "ours", "autostart": True})
     window.notice.setText(f"{front['name']}와 연결했습니다. Front 화면에 곧 사용량이 표시됩니다.")

@@ -14,7 +14,6 @@ import json
 import logging
 import logging.handlers
 import os
-import platform
 import queue
 import shutil
 import socket
@@ -33,7 +32,7 @@ if not getattr(sys, "frozen", False):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I leaves the script's folder off sys.path
 import pairing  # noqa: E402
 
-VERSION = "1.4.1"
+VERSION = "1.4.2"
 CODEX_LIMIT_SECONDS = 60.0  # how often the Codex account limits are read from the app-server
 PUSH_TIMEOUT_SECONDS = 8.0  # long enough to ride out TCP retransmits while the Front's radio is briefly away
 REDISCOVER_AFTER = 60.0     # pushes failing this long: look for the paired Front at a new address
@@ -578,8 +577,8 @@ def summarize(events: list[Event], now: float, with_block: bool) -> dict:
     for e in events:
         if now - e.ts <= ACTIVE_SECONDS:
             sessions[e.session or e.project] = e
-    active = [{"project": e.project, "model": e.model, "lastAt": e.ts}
-              for e in sorted(sessions.values(), key=lambda e: -e.ts)]
+    # Pushed over plain HTTP and the Front only counts them, so project (folder) names stay on the PC.
+    active = [{"model": e.model, "lastAt": e.ts} for e in sorted(sessions.values(), key=lambda e: -e.ts)]
 
     recent = sum(e.total for e in events if now - e.ts <= 600)
     return {
@@ -695,7 +694,7 @@ def main(argv=None) -> int:
             return 0
 
     cfg = {} if args.print else load_config(args.config)
-    host = cfg.get("host") or platform.node()
+    host = cfg.get("host", "")                      # the computer name is sent only if agent.json sets one
     pusher = None if args.print else Pusher(cfg["front"], cfg["key"])
 
     reader = None

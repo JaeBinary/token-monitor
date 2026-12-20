@@ -17,4 +17,4 @@
 
 [download](download/)의 두 파일만 설치하면 됩니다. Claude 한도를 보려면 **Claude Code 상태줄 설정**을 켜세요. PC 창을 닫아도 에이전트는 계속 실행됩니다.
 
-[사용법과 문제 해결](docs/guide.md) · [빌드와 프로젝트 구조](docs/development.md)
+[사용법과 문제 해결](docs/guide.md) · [보안과 파일 확인](docs/guide.md#보안과-개인정보) · [빌드와 프로젝트 구조](docs/development.md)

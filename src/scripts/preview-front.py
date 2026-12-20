@@ -30,7 +30,7 @@ def demo_snapshot() -> dict:
 
     def tool(windows, total, **extra):
         return {"limits": {"source": "demo", "observedAt": now, "windows": windows, **extra},
-                "today": {"total": total}, "active": [{"project": "demo"}], "lastModel": "claude-opus-5-5"}
+                "today": {"total": total}, "active": [{"lastAt": now}], "lastModel": "claude-opus-5-5"}
 
     return {"v": 1, "sentAt": now,
             "claude": tool([window("5h", 300, 72, 180), window("7d", 10080, 30, 5040)], 40_520_000, plan="team"),

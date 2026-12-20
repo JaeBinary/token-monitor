@@ -290,12 +290,19 @@ def remove_installation(keep_data: bool) -> None:
             pass
 
 
+def removal_command(keep_data: bool) -> str:
+    """Deletes this program's own files, then the folder only if nothing else is left in it (rmdir without /s):
+    never the whole folder, which could be one the files were unpacked into. A status line run already under
+    way may still rewrite claude-status.json, so that goes as well."""
+    programs = " ".join(f'"{HERE / name}"' for name in (GUI_EXE, AGENT_EXE, CLI_EXE))
+    steps = [f'rmdir /s /q "{HERE / "_internal"}"', f"del /q {programs}", f'rmdir "{HERE}"']
+    if not keep_data:
+        data = agent.data_dir()
+        steps += [f'del /q "{data / "claude-status.json"}"', f'rmdir "{data}"']
+    return "cmd /c ping -n 3 127.0.0.1 >nul & " + " & ".join(steps)
+
+
 def schedule_folder_removal(keep_data: bool) -> None:
-    """A running program cannot delete itself: cmd removes the folder once this process has exited. A status
-    line run already under way may still rewrite claude-status.json, so that goes then as well."""
-    if not FROZEN:
-        return
-    data = agent.data_dir()
-    tail = "" if keep_data else f' & del /q "{data / "claude-status.json"}" & rmdir "{data}"'
-    subprocess.Popen(f'cmd /c ping -n 3 127.0.0.1 >nul & rmdir /s /q "{HERE}"{tail}',
-                     creationflags=DETACHED | NO_WINDOW, close_fds=True)
+    """A running program cannot delete itself: cmd removes its files once this process has exited."""
+    if FROZEN:
+        subprocess.Popen(removal_command(keep_data), creationflags=DETACHED | NO_WINDOW, close_fds=True)

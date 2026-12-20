@@ -149,5 +149,17 @@ class StatusLine(unittest.TestCase):
         self.assertEqual(self.path.read_text(encoding="utf-8"), "{ not json")
 
 
+class Removal(unittest.TestCase):
+    def test_removal_never_deletes_the_whole_folder(self):
+        folder = Path(r"C:\Users\someone\Downloads")             # files unpacked into a folder with other things
+        with mock.patch.object(control, "HERE", folder):
+            for keep in (True, False):
+                command = control.removal_command(keep_data=keep)
+                self.assertNotIn(f'/s /q "{folder}"', command)
+                self.assertIn(f'rmdir /s /q "{folder / "_internal"}"', command)
+                self.assertIn(f'rmdir "{folder}"', command)              # without /s: only when empty
+                self.assertEqual("claude-status.json" in command, not keep)
+
+
 if __name__ == "__main__":
     unittest.main()
