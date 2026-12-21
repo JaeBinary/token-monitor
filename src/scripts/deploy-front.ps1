@@ -1,10 +1,10 @@
-# Installs Token Monitor on the Toss Front over adb, hands it the access key and makes it the home app.
-# Creates %LOCALAPPDATA%\TokenMonitor\agent.json (Front address + access key) for the PC agent.
-param([string]$Device='', [switch]$NoHome)
+# Install the APK only. Certificates are approved on the two physical screens.
+param([string]$Device='', [switch]$NoHome, [switch]$SideBySide)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $package='com.jaebinary.tokenmonitor'
-$activity="$package/.MainActivity"
+if ($SideBySide) { $package='com.jaebinary.tokenmonitor.secure' }
+$activity="$package/com.jaebinary.tokenmonitor.MainActivity"
 
 $adb=(Get-Command adb.exe -ErrorAction SilentlyContinue).Source
 if (!$adb) { $adb=Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages\Google.PlatformTools_Microsoft.Winget.Source_8wekyb3d8bbwe\platform-tools\adb.exe' }
@@ -62,19 +62,10 @@ $release=Get-Content -Raw -Encoding UTF8 -LiteralPath "$root\release.json" | Con
 $apk=Join-Path $root '.local\dist\token-monitor.apk'
 if (!(Test-Path -LiteralPath $apk)) { throw "Build first: $apk not found" }
 
-# Access key and Front address for the agent.
-$dataDir=Join-Path $env:LOCALAPPDATA 'TokenMonitor'
-$config=Join-Path $dataDir 'agent.json'
-[IO.Directory]::CreateDirectory($dataDir) | Out-Null
-$settings=[PSCustomObject]@{}
-if (Test-Path -LiteralPath $config) { $settings=Get-Content -Raw -Encoding UTF8 -LiteralPath $config | ConvertFrom-Json }
-$key=$settings.key
-if (!$key) {
-    $bytes=New-Object byte[] 32
-    [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
-    $key=[Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+','-').Replace('/','_')
-}
 Adb @('install','-r',$apk) | Out-Null
+if ($SideBySide -and ((Adb @('shell','pm list packages -e com.jaebinary.tokenmonitor')) -contains 'package:com.jaebinary.tokenmonitor')) {
+    throw 'The old package is enabled. Disable it before starting the side-by-side build.'
+}
 if ($NoHome) {
     Adb @('shell',"am start -n $activity") | Out-Null
 } else {
@@ -82,31 +73,4 @@ if ($NoHome) {
     Adb @('shell',"cmd package set-home-activity $activity") | Out-Null
     Adb @('shell','input keyevent KEYCODE_HOME') | Out-Null
 }
-Start-Sleep -Seconds 2
-# The key travels on stdin so it never appears in a command line. adb push fails here (Android 11 refuses
-# its fchown inside Android/data) and Windows PowerShell pipes to native programs unreliably, hence a file.
-$target="/sdcard/Android/data/$package/files/access-key.txt"
-$keyFile=[IO.Path]::GetTempFileName()
-try {
-    [IO.File]::WriteAllText($keyFile, $key)
-    $cat=Start-Process -FilePath $adb -ArgumentList @('-s',$Device,'shell',"cat > $target") -RedirectStandardInput $keyFile -WindowStyle Hidden -PassThru
-    $null=$cat.Handle
-    $cat.WaitForExit()
-    if ($cat.ExitCode -ne 0) { throw 'Could not hand the access key to the app' }
-} finally {
-    Remove-Item -LiteralPath $keyFile -Force
-}
-# The app moves the key into private storage and deletes the file within a few seconds.
-$accepted=$false
-foreach ($i in 1..10) {
-    Start-Sleep -Seconds 1
-    if ((Adb @('shell',"[ -e $target ] && echo waiting || echo taken")) -match 'taken') { $accepted=$true; break }
-}
-if (!$accepted) { throw 'The app did not pick up the access key; is it running?' }
-Write-Output 'Access key accepted by the app.'
-# Preserve custom agent options and the previous working endpoint if deployment fails.
-$settings | Add-Member -NotePropertyName front -NotePropertyValue "http://${ip}:9000" -Force
-$settings | Add-Member -NotePropertyName key -NotePropertyValue $key -Force
-[IO.File]::WriteAllText($config, ($settings | ConvertTo-Json -Depth 8))
-Write-Output "Agent config: $config (front $($settings.front))"
-Write-Output "Installed $($release.product) $($release.version) on $Device$(if (!$NoHome) {' as the home app'})."
+Write-Output "Installed Token Monitor $($release.version). Pair on the PC and confirm the certificate comparison on both screens."

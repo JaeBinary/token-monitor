@@ -1,6 +1,5 @@
 """Unit tests for src/windows/agent.py (run: python -I -m unittest discover -s src/windows/tests)."""
 
-import http.server
 import json
 import os
 import sys
@@ -8,6 +7,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -68,6 +68,21 @@ class ClaudeParsing(unittest.TestCase):
     def read(self):
         self.tailer.scan(0)
         self.tailer.drain()
+
+    @unittest.skipUnless(os.name == "nt", "Windows long path")
+    def test_long_desktop_subagent_path(self):
+        sub = ta.windows_long_path(self.logs.root) / ("p" * 115) / ("s" * 45) / "subagents"
+        sub.mkdir(parents=True)
+        path = sub / ("agent-" + "a" * 104 + ".jsonl")
+        try:
+            path.write_text(claude_line(self.now) + "\n", encoding="utf8")
+            self.logs.write("short.jsonl", claude_line(self.now, "m2", "r2"))
+            self.read()
+            self.assertGreater(len(str(path)), 260)
+            self.assertEqual(len(self.store.claude), 2)
+            self.assertEqual(ta.windows_long_path(path), path)
+        finally:
+            path.unlink(missing_ok=True)
 
     def test_duplicate_lines_keep_largest_counts(self):
         self.logs.write("p/a.jsonl", claude_line(self.now, out=8), claude_line(self.now, out=488))
@@ -161,6 +176,56 @@ for line in sys.stdin:
 '''
 
 
+class ClaudeUsage(unittest.TestCase):
+    def setUp(self):
+        self.now = int(time.time()) - 60
+        self.cache = {"accountUuid": "sample", "fetchedAtMs": self.now * 1000,
+                      "utilization": {"five_hour": {"utilization": 18, "resets_at": iso(self.now + 600)},
+                                      "seven_day": {"utilization": 52, "utilization_precise": 51.1,
+                                                    "resets_at": iso(self.now + 86400)}}}
+        self.config = {"oauthAccount": {"accountUuid": "sample"}, "cachedUsageUtilization": self.cache}
+
+    def test_usage_cache_wins_over_older_statusline(self):
+        store = ta.Store()
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "claude.json"
+            p.write_text(json.dumps(self.config), encoding="utf8")
+            self.assertTrue(store.read_claude_plan(p))
+            q = Path(tmp) / "status.json"
+            q.write_text(json.dumps({"observedAt": self.now - 30,
+                                     "fiveHour": {"usedPercentage": 1, "resetsAt": self.now + 60}}))
+            self.assertFalse(store.read_claude_status(q))
+        self.assertEqual([w["usedPercent"] for w in store.claude_limits["windows"]], [18, 52])
+        self.assertEqual(store.claude_limits["source"], "claude-usage")
+        self.assertTrue(store.update_limits(ta.limits_record("statusline", self.now + 5,
+                                                             [ta.limit_window(19, 300, self.now + 60)])))
+        self.assertFalse(store.update_limits(ta.cached_claude_limits(self.config)))
+
+    def test_account_timestamp_and_missing_windows(self):
+        self.cache["accountUuid"] = "different"
+        self.assertIsNone(ta.cached_claude_limits(self.config))
+        self.cache["accountUuid"] = "sample"
+        self.cache["utilization"]["five_hour"]["resets_at"] = None
+        self.assertEqual(len(ta.cached_claude_limits(self.config)["windows"]), 1)
+        self.cache["fetchedAtMs"] = "invalid"
+        self.assertIsNone(ta.cached_claude_limits(self.config))
+
+    def test_refresh_only_when_opted_in_and_stale(self):
+        store = ta.Store()
+        store.claude_account = "sample"
+        memory = ta.ClaudeRefresh()
+        memory.exe = Path(sys.executable)
+        with mock.patch.object(ta.threading, "Thread") as thread:
+            memory.maybe_start(self.now, store, {"claudeLimits": False})
+            thread.assert_not_called()
+            store.update_limits(ta.cached_claude_limits(self.config))
+            memory.maybe_start(self.now + 61, store, {"claudeLimits": True})
+            thread.assert_not_called()
+            memory.maybe_start(self.now + 310, store, {"claudeLimits": True})
+            memory.maybe_start(self.now + 311, store, {"claudeLimits": True})
+            thread.return_value.start.assert_called_once()
+
+
 class Limits(unittest.TestCase):
     def test_claude_status_line_windows(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -240,29 +305,15 @@ class Summary(unittest.TestCase):
 
 
 class Push(unittest.TestCase):
-    def test_sends_snapshot_with_bearer_key(self):
-        received = {}
-
-        class Handler(http.server.BaseHTTPRequestHandler):
-            def do_POST(self):
-                received["auth"] = self.headers.get("Authorization")
-                received["body"] = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-                self.send_response(204 if received["auth"] == "Bearer k1" else 401)
-                self.end_headers()
-
-            def log_message(self, *args):
-                pass
-
-        server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        try:
-            url = f"http://127.0.0.1:{server.server_port}"
-            self.assertTrue(ta.Pusher(url, "k1").push({"v": 1}))
-            self.assertEqual(received["body"], {"v": 1})
-            self.assertFalse(ta.Pusher(url, "wrong").push({"v": 1}))
-        finally:
-            server.shutdown()
-            server.server_close()
+    def test_no_cleartext_or_legacy_bearer_fallback(self):
+        for url in ["http://127.0.0.1:9000", "https://127.0.0.1:9000", "tls://example.com:9000"]:
+            with self.assertRaises(ValueError):
+                ta.Pusher(url, "old-token")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "agent.json"
+            path.write_text('{"front":"http://10.0.0.1:9000","key":"legacy"}')
+            with self.assertRaises(ValueError):
+                ta.load_config(path)
 
 
 if __name__ == "__main__":

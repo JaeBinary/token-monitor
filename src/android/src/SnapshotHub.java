@@ -6,60 +6,51 @@ import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.Settings;
-
-import org.json.JSONException;
 import org.json.JSONObject;
-
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Locale;
-import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
-/**
- * The one SnapshotServer of the process. Android can create more than one MainActivity (a launcher
- * start and a home start live in different tasks); they all share this hub, and whichever is
- * visible shows the latest snapshot.
- *
- * It also runs pairing: while no PC holds the access key (or after "PC 연결 코드 보기" in the menu)
- * the screen shows a six-digit code, and the PC program sends that code with a key it generated.
- */
-final class SnapshotHub implements SnapshotServer.Listener, SnapshotServer.Pairing {
+/** One persistent PC certificate pin. Pairing is a short-lived, foreground-only operation. */
+final class SnapshotHub {
     interface Display {
         void showSnapshot(String json);
-
-        /** Also called when the pairing state changes. */
         void showServerState(String error);
+        void showApproval(Approval request);
     }
 
-    static final String THEME_SYSTEM = "system";
-    static final String THEME_LIGHT = "light";
-    static final String THEME_DARK = "dark";
-    static final String KEY_PATTERN = "[A-Za-z0-9_-]{24,128}";
-    private static final String PREFS = "monitor";
-    private static final String PREF_KEY = "accessKey";
-    private static final String PREF_THEME = "theme";
-    private static final String PREF_INSTALL_ID = "installId";
-    private static final long PAIRING_MS = 10 * 60 * 1000;
-    private static final int MAX_FAILURES = 5;
-    private static final long LOCKOUT_MS = 30 * 1000;
-    private static SnapshotHub instance;
+    static final class Approval {
+        final String check;
+        final long deadline = SystemClock.elapsedRealtime() + 90000;
+        final CountDownLatch done = new CountDownLatch(1);
+        volatile boolean accepted;
 
+        Approval(String check) { this.check = check; }
+        synchronized void answer(boolean yes) {
+            if (done.getCount() == 0) return;
+            accepted = yes;
+            done.countDown();
+        }
+    }
+
+    static final String THEME_SYSTEM = "system", THEME_LIGHT = "light", THEME_DARK = "dark";
+    private static final String PIN = "trustedClientCertificateSha256", PREF_THEME = "theme";
+    private static SnapshotHub instance;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Context context;
     private final SharedPreferences prefs;
     private final SecureRandom random = new SecureRandom();
-    private final String installId;
-    private volatile String accessKey;
-    private Display display;
-    private String lastSnapshot;
-    private String serverError;
-    // Pairing, guarded by this. pairingCode is null when the screen shows no code.
-    private String pairingCode;
-    private long pairingExpiresAt;
+    private volatile Display display;
+    private volatile String serverError;
+    private String trusted, lastSnapshot, code;
+    private long expires, lockedUntil;
     private int failures;
-    private long lockedUntil;
+    private Approval pending;
 
     static synchronized SnapshotHub get(Context context) {
         if (instance == null) instance = new SnapshotHub(context.getApplicationContext());
@@ -68,107 +59,103 @@ final class SnapshotHub implements SnapshotServer.Listener, SnapshotServer.Pairi
 
     private SnapshotHub(Context context) {
         this.context = context;
-        prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        accessKey = prefs.getString(PREF_KEY, null);
-        String id = prefs.getString(PREF_INSTALL_ID, null);
-        if (id == null) {
-            id = UUID.randomUUID().toString();
-            prefs.edit().putString(PREF_INSTALL_ID, id).apply();
-        }
-        installId = id;                                  // lets the PC find this Front again after an IP change
-        if (accessKey == null) newCode();
-        new SnapshotServer(MainActivity.PORT, () -> accessKey, this, this).start();
+        prefs = context.getSharedPreferences("monitor", Context.MODE_PRIVATE);
+        trusted = prefs.getString(PIN, null);
+        prefs.edit().remove("accessKey").remove("installId").apply();
+        new SnapshotServer(this).start();
     }
 
-    String key() {
-        return accessKey;
-    }
+    synchronized boolean paired() { return trusted != null; }
+    synchronized boolean trusted(String pin) { return trusted != null && trusted.equals(pin); }
+    synchronized boolean enrolling() { return display != null && pairingCode() != null; }
+    String serverError() { return serverError; }
 
-    /** A key from the PC program or from deploy-front.ps1 (over adb); either ends pairing. */
-    synchronized void setKey(String key) {
-        prefs.edit().putString(PREF_KEY, key).apply();
-        accessKey = key;
-        pairingCode = null;
-        notifyState();
-    }
-
-    String serverError() {
-        return serverError;
-    }
-
-    /** "system" (follow Android's dark theme setting and schedule), "light" or "dark". */
-    String theme() {
-        return prefs.getString(PREF_THEME, THEME_SYSTEM);
-    }
-
-    void setTheme(String theme) {
-        prefs.edit().putString(PREF_THEME, theme).apply();
-    }
+    String theme() { return prefs.getString(PREF_THEME, THEME_DARK); }
+    void setTheme(String theme) { prefs.edit().putString(PREF_THEME, theme).apply(); }
 
     synchronized void startPairing() {
-        newCode();
+        if (pending != null) return;
+        code = String.format(Locale.ROOT, "%06d", random.nextInt(1_000_000));
+        expires = SystemClock.elapsedRealtime() + 600000;
         notifyState();
     }
 
-    /** Hides the code again; without a paired PC the screen keeps showing one. */
     synchronized void stopPairing() {
-        if (accessKey == null) return;
-        pairingCode = null;
+        code = null;
+        if (pending != null) cancel(pending);
         notifyState();
     }
 
-    /** The code on screen, or null. An expired code is renewed while no PC is paired, otherwise dropped. */
     synchronized String pairingCode() {
-        if (pairingCode != null && System.currentTimeMillis() > pairingExpiresAt) {
-            if (accessKey == null) newCode();
-            else pairingCode = null;
+        if (code != null && SystemClock.elapsedRealtime() >= expires) {
+            code = null;
+            if (trusted == null && display != null && pending == null) startPairing();
         }
-        return pairingCode;
+        return code;
     }
 
     synchronized long pairingExpiresAt() {
-        return pairingExpiresAt;
+        return System.currentTimeMillis() + Math.max(0, expires - SystemClock.elapsedRealtime());
     }
 
-    private void newCode() {
-        pairingCode = String.format(Locale.ROOT, "%06d", random.nextInt(1_000_000));
-        pairingExpiresAt = System.currentTimeMillis() + PAIRING_MS;
-        failures = 0;
-    }
-
-    @Override
-    public synchronized String helloJson() {
-        JSONObject hello = new JSONObject();
-        try {
-            hello.put("app", "tokenmonitor");
-            hello.put("id", installId);
-            hello.put("name", deviceName());
-            hello.put("version", versionName());
-            hello.put("paired", accessKey != null);
-            hello.put("pairing", pairingCode() != null);
-        } catch (JSONException ignored) {
-        }
-        return hello.toString();
-    }
-
-    @Override
-    public synchronized int pair(String code, String key) {
-        String current = pairingCode();
-        if (current == null) return 409;
-        long now = System.currentTimeMillis();
-        if (now < lockedUntil) return 429;
-        if (key == null || !key.matches(KEY_PATTERN)) return 400;
-        if (code == null || !MessageDigest.isEqual(code.getBytes(StandardCharsets.UTF_8),
-                current.getBytes(StandardCharsets.UTF_8))) {
-            if (++failures >= MAX_FAILURES) {
-                lockedUntil = now + LOCKOUT_MS;
-                newCode();                               // guessing has to start over on a new code
-                notifyState();
+    synchronized Approval begin(String candidate, String check) {
+        long now = SystemClock.elapsedRealtime();
+        if (pending != null || now < lockedUntil || !enrolling()) return null;
+        if (!MessageDigest.isEqual(code.getBytes(StandardCharsets.US_ASCII),
+                candidate.getBytes(StandardCharsets.US_ASCII))) {
+            if (++failures >= 5) {
+                failures = 0;
+                lockedUntil = now + 30000;
+                startPairing();
             }
-            return 403;
+            return null;
         }
-        setKey(key);
-        return 204;
+        Approval request = new Approval(check);
+        pending = request;
+        code = null;
+        ui.post(() -> {
+            synchronized (SnapshotHub.this) {
+                if (display != null && pending == request) display.showApproval(request);
+                else request.answer(false);
+            }
+        });
+        ui.postDelayed(() -> cancel(request), 90000);
+        return request;
+    }
+
+    boolean complete(Approval request, String pin) throws InterruptedException {
+        long left = request.deadline - SystemClock.elapsedRealtime();
+        if (left <= 0 || !request.done.await(left, TimeUnit.MILLISECONDS)) return false;
+        synchronized (this) {
+            if (request != pending || !request.accepted || display == null ||
+                    SystemClock.elapsedRealtime() >= request.deadline) return false;
+            if (!prefs.edit().putString(PIN, pin).commit()) return false;
+            trusted = pin;
+            lastSnapshot = null;
+            pending = null;
+            failures = 0;
+            notifyState();
+            return true;
+        }
+    }
+
+    synchronized void cancel(Approval request) {
+        if (request != pending) return;
+        pending = null;
+        request.answer(false);
+        if (display != null && trusted == null) startPairing();
+        notifyState();
+    }
+
+    synchronized boolean accept(String pin, JSONObject snapshot) {
+        if (!trusted(pin) || snapshot.optInt("v") != 1 || snapshot.optJSONObject("claude") == null
+                || snapshot.optJSONObject("codex") == null) return false;
+        String json = snapshot.toString();
+        lastSnapshot = json;
+        ui.post(() -> {
+            if (display != null && trusted(pin)) display.showSnapshot(json);
+        });
+        return true;
     }
 
     String deviceName() {
@@ -185,35 +172,25 @@ final class SnapshotHub implements SnapshotServer.Listener, SnapshotServer.Pairi
     }
 
     private void notifyState() {
-        ui.post(() -> {
-            if (display != null) display.showServerState(serverError);
-        });
+        ui.post(() -> { if (display != null) display.showServerState(serverError); });
     }
 
-    /** Called on the UI thread; replays the current state to the newly visible activity. */
-    void attach(Display d) {
+    synchronized void attach(Display d) {
         display = d;
+        if (trusted == null && code == null && pending == null) startPairing();
         d.showServerState(serverError);
         if (lastSnapshot != null) d.showSnapshot(lastSnapshot);
     }
 
-    void detach(Display d) {
-        if (display == d) display = null;
+    synchronized void detach(Display d) {
+        if (display == d) {
+            display = null;
+            stopPairing();
+        }
     }
 
-    @Override
-    public void onSnapshot(String json) {
-        ui.post(() -> {
-            lastSnapshot = json;
-            if (display != null) display.showSnapshot(json);
-        });
-    }
-
-    @Override
-    public void onServerState(String error) {
-        ui.post(() -> {
-            serverError = error;
-            if (display != null) display.showServerState(error);
-        });
+    void showServerState(String error) {
+        serverError = error;
+        notifyState();
     }
 }

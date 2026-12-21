@@ -163,7 +163,7 @@
       note = "연결을 열지 못했습니다. Wi-Fi를 확인해 주세요. 자동으로 다시 시도합니다.";
     } else if (pairing) {
       code.textContent = pairing.code.slice(0, 3) + " " + pairing.code.slice(3);
-      note = "PC에서 Token Monitor를 실행하고 이 코드를 입력하세요. " + when(pairing.expiresAt / 1000, now) + "까지 유효합니다.";
+      note = "PC에 코드를 입력한 후 두 화면의 인증번호가 일치할 때만 승인하세요. " + when(pairing.expiresAt / 1000, now) + "까지 유효합니다.";
     } else if (status) {
       note = "PC에서 Token Monitor가 실행 중인지 확인해 주세요.";
     }

@@ -102,7 +102,10 @@ def setup(code: str | None, address: str | None, statusline_answer: str | None, 
         if not code:
             return 1
         try:
-            key = pairing.pair(front["host"], code)
+            def confirm(check):
+                print(f"Front와 PC에서 인증번호가 모두 일치할 때만 양쪽에서 승인하세요.\n{check}")
+                return ask("인증번호가 일치합니까? [y/N] ").lower() in ("y", "yes")
+            key = pairing.pair(front["host"], code, confirm=confirm)
             break
         except pairing.PairError as err:
             print(err)
@@ -124,7 +127,7 @@ def show_status() -> dict:
         print("아직 Front와 연결되지 않았습니다.")
         return cfg
     host = control.front_host(cfg)
-    reply = pairing.hello(host) if host else None
+    reply = pairing.hello(host, credentials=cfg["credentials"]) if host else None
     print(f"Front: {cfg.get('frontName') or '이름 없음'} ({host}) - " + ("응답함" if reply else "응답 없음"))
     print("에이전트: " + ("실행 중" if control.agent_running() else "꺼져 있음"))
     labels = {"ours": "Token Monitor", "none": "설정 안 됨", "other": "다른 프로그램"}
@@ -164,7 +167,7 @@ def interactive() -> int:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="token-monitor-cli", description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command")
-    p = commands.add_parser("pair", help="pair without prompts")
+    p = commands.add_parser("pair", help="pair and compare the certificate code on both screens")
     p.add_argument("--code", required=True)
     p.add_argument("--front", help="the Front's address; searched on the local network if omitted")
     p.add_argument("--statusline", choices=("yes", "no"))

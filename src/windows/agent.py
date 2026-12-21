@@ -3,7 +3,7 @@
 Follows the Claude Code and Codex session logs on this PC and pushes a usage
 snapshot to the Token Monitor app on the Toss Front whenever a new response is
 logged (and every few seconds as a heartbeat). Plan limits come from the Claude
-Code status line and from the official `codex app-server`. Standard library only.
+Code status line and from the official `codex app-server`. The transport requires paired TLS certificates.
 """
 
 from __future__ import annotations
@@ -21,8 +21,6 @@ import subprocess
 import sys
 import threading
 import time
-import urllib.error
-import urllib.request
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime
@@ -32,7 +30,7 @@ if not getattr(sys, "frozen", False):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I leaves the script's folder off sys.path
 import pairing  # noqa: E402
 
-VERSION = "1.4.2"
+VERSION = "1.5.0"
 CODEX_LIMIT_SECONDS = 60.0  # how often the Codex account limits are read from the app-server
 PUSH_TIMEOUT_SECONDS = 8.0  # long enough to ride out TCP retransmits while the Front's radio is briefly away
 REDISCOVER_AFTER = 60.0     # pushes failing this long: look for the paired Front at a new address
@@ -121,6 +119,90 @@ def claude_plan_id(account) -> str | None:
     return plan or None
 
 
+def windows_long_path(root: Path) -> Path:
+    """Desktop session directories can put nested subagents past Windows MAX_PATH."""
+    if os.name != "nt":
+        return root
+    name = os.path.abspath(root)
+    if name.startswith(("\\\\?\\", "\\\\.\\")):
+        return Path(name)
+    return Path("\\\\?\\UNC\\" + name[2:] if name.startswith("\\\\") else "\\\\?\\" + name)
+
+
+def cached_claude_limits(config: dict) -> dict | None:
+    """Use Claude Code's own /usage reading, never the config's unrelated modification time."""
+    account = config.get("oauthAccount")
+    cache = config.get("cachedUsageUtilization")
+    if not isinstance(account, dict) or not isinstance(cache, dict):
+        return None
+    if not account.get("accountUuid") or account["accountUuid"] != cache.get("accountUuid"):
+        return None
+    ms = cache.get("fetchedAtMs")
+    usage = cache.get("utilization")
+    if not isinstance(usage, dict) or not isinstance(ms, (int, float)) or not 0 < ms <= (time.time() + 60) * 1000:
+        return None
+    observed = ms / 1000
+    windows = []
+    for key, minutes in (("five_hour", 300), ("seven_day", 10080)):
+        value = usage.get(key)
+        if not isinstance(value, dict):
+            continue
+        used = value.get("utilization")  # /usage shows this value, not utilization_precise.
+        reset = parse_ts(value.get("resets_at"))
+        if isinstance(used, (int, float)) and 0 <= used <= 100 and reset and reset > observed:
+            windows.append(limit_window(used, minutes, reset))
+    return limits_record("claude-usage", observed, windows) if windows else None
+
+
+def claude_refresh_enabled(cfg: dict) -> bool:
+    """Honor the status-line opt-in. Explicit claudeLimits true/false overrides it."""
+    if "claudeLimits" in cfg:
+        return cfg["claudeLimits"] is True
+    try:
+        settings = json.loads((claude_root().parent / "settings.json").read_text(encoding="utf-8"))
+        command = settings.get("statusLine", {}).get("command", "")
+        return 'token-monitor-cli.exe" statusline' in command.lower()
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+class ClaudeRefresh:
+    """Refresh a stale local cache through the native CLI. No prompts or login file access."""
+    def __init__(self):
+        self.next_try = 0.0
+        self.worker = None
+        self.exe = Path.home() / ".local" / "bin" / "claude.exe"
+
+    def maybe_start(self, now: float, store, cfg: dict) -> None:
+        if now < self.next_try or (self.worker and self.worker.is_alive()):
+            return
+        self.next_try = now + 60
+        limits = store.claude_limits or {}
+        observed = limits.get("observedAt") or 0
+        expired = any(w["resetsAt"] <= now for w in limits.get("windows", []))
+        if not store.claude_account or (not expired and now - observed < 300):
+            return
+        if not self.exe.is_file() or not claude_refresh_enabled(cfg):
+            return
+        self.next_try = now + 300
+        self.worker = threading.Thread(target=self.refresh, name="claude-usage", daemon=True)
+        self.worker.start()
+
+    def refresh(self):
+        # Keep the CLI out of the user's working project. Read only its usage cache on the next scan.
+        try:
+            result = subprocess.run(
+                [str(self.exe), "-p", "/usage", "--no-session-persistence", "--output-format", "json",
+                 "--strict-mcp-config", "--tools", "", "--permission-mode", "dontAsk", "--setting-sources", "user"],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                cwd=data_dir(), timeout=35, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            if result.returncode == 0:
+                return
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        logging.warning("Claude /usage refresh unavailable. Keeping the last observed limits.")
+
+
 @dataclass
 class Event:
     """Token usage of one model response."""
@@ -170,6 +252,8 @@ class Store:
         self.codex_limits: dict | None = None
         self.claude_limits: dict | None = None
         self.claude_plan: str | None = None
+        self.claude_account: str | None = None
+        self._account_changed_at = 0.0
         self._status_mtime = 0.0
         self._config_mtime = 0.0
 
@@ -183,12 +267,32 @@ class Store:
             return False
         try:
             with open(path, encoding="utf-8") as fh:
-                plan = claude_plan_id(json.load(fh).get("oauthAccount"))
+                config = json.load(fh)
+                account = config.get("oauthAccount")
+                plan = claude_plan_id(account)
+                user = account.get("accountUuid") if isinstance(account, dict) else None
         except (OSError, ValueError, AttributeError):
             return False                    # caught mid-write: retried on the next scan
+        changed = plan != self.claude_plan
+        if self._config_mtime and self.claude_account != user:
+            self._account_changed_at = mtime
+            self.claude_limits = None
+            changed = True
         self._config_mtime = mtime
-        changed, self.claude_plan = plan != self.claude_plan, plan
-        return changed
+        self.claude_plan, self.claude_account = plan, user
+        return self.update_limits(cached_claude_limits(config)) or changed
+
+    def update_limits(self, reading: dict | None) -> bool:
+        if not reading or not reading.get("windows"):
+            return False
+        observed = reading.get("observedAt")
+        if not isinstance(observed, (int, float)) or not 0 < observed <= time.time() + 60:
+            return False
+        current = self.claude_limits or {}
+        if observed <= (current.get("observedAt") or 0):
+            return False
+        self.claude_limits = reading
+        return True
 
     def read_claude_status(self, path: Path) -> bool:
         """Picks up plan limits the Claude Code status line wrote; True when they changed."""
@@ -198,19 +302,23 @@ class Store:
             return False
         if mtime == self._status_mtime:
             return False
-        self._status_mtime = mtime
         try:
             with open(path, encoding="utf-8") as fh:
                 status = json.load(fh)
         except (OSError, ValueError):
             return False
+        if not isinstance(status, dict):
+            return False
+        self._status_mtime = mtime
+        if mtime < self._account_changed_at:
+            return False
+
         def window(key, minutes):
             w = status.get(key) if isinstance(status.get(key), dict) else {}
             return limit_window(w.get("usedPercentage"), minutes, w.get("resetsAt"))
 
-        self.claude_limits = limits_record("statusline", status.get("observedAt"),
-                                           [window("fiveHour", 300), window("sevenDay", 10080)])
-        return True
+        return self.update_limits(limits_record("statusline", status.get("observedAt"),
+                                                [window("fiveHour", 300), window("sevenDay", 10080)]))
 
     @staticmethod
     def _add(events: dict[tuple, Event], key: tuple, event: Event) -> None:
@@ -455,7 +563,7 @@ class Tailer:
     """Reads new complete lines from every *.jsonl file under a folder."""
 
     def __init__(self, root: Path, handle) -> None:
-        self.root = root
+        self.root = windows_long_path(root)
         self.handle = handle                 # handle(path, line) -> True if usage changed
         self.files: dict[str, list] = {}     # path -> [offset, partial line]
 
@@ -577,7 +685,7 @@ def summarize(events: list[Event], now: float, with_block: bool) -> dict:
     for e in events:
         if now - e.ts <= ACTIVE_SECONDS:
             sessions[e.session or e.project] = e
-    # Pushed over plain HTTP and the Front only counts them, so project (folder) names stay on the PC.
+    # The Front only counts active sessions. Project paths and names stay on the PC.
     active = [{"model": e.model, "lastAt": e.ts} for e in sorted(sessions.values(), key=lambda e: -e.ts)]
 
     recent = sum(e.total for e in events if now - e.ts <= 600)
@@ -615,25 +723,21 @@ def build_snapshot(store: Store, now: float, host: str, codex_server: dict | Non
 
 
 class Pusher:
-    def __init__(self, front: str, key: str) -> None:
-        self.url = front.rstrip("/") + "/v1/snapshot"
-        self.key = key
-        self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    def __init__(self, front: str, credentials: str) -> None:
+        scheme, _, target = front.partition("://")
+        host, _, port = target.partition(":")
+        if scheme != "tls" or not port.isdigit() or not 1 <= int(port) <= 65535:
+            raise ValueError("TLS endpoint required")
+        self.host, self.port = pairing.secure.address(host), int(port)
+        self.url = front
+        self.link = pairing.paired_link(credentials)
         self.healthy: bool | None = None
 
     def push(self, snapshot: dict) -> bool:
-        body = json.dumps(snapshot, separators=(",", ":")).encode("utf-8")
-        request = urllib.request.Request(self.url, data=body, method="POST", headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {self.key}",
-        })
         try:
-            with self.opener.open(request, timeout=PUSH_TIMEOUT_SECONDS) as response:
-                response.read()
-            ok, reason = True, ""
-        except urllib.error.HTTPError as err:
-            err.close()
-            ok, reason = False, f"HTTP {err.code}"
+            result = self.link.request(self.host, self.port, {"type": "snapshot", "data": snapshot},
+                                       PUSH_TIMEOUT_SECONDS)
+            ok, reason = result.get("status") == "accepted", "snapshot rejected"
         except (OSError, ValueError) as err:
             ok, reason = False, str(err)
         if ok != self.healthy:
@@ -645,9 +749,9 @@ class Pusher:
         return ok
 
 
-def find_front(config: Path, front_id: str, url: str) -> None:
+def find_front(config: Path, credentials: str, url: str) -> None:
     """Runs in the background after pushes kept failing; the config reload picks up a new address."""
-    moved = pairing.relocate(config, front_id, url)
+    moved = pairing.relocate(config, credentials, url)
     if moved:
         logging.info("Front found at a new address: %s", moved)
 
@@ -662,8 +766,8 @@ def config_stamp(path: Path) -> float:
 def load_config(path: Path) -> dict:
     with open(path, encoding="utf-8") as fh:
         cfg = json.load(fh)
-    if not cfg.get("front") or not cfg.get("key"):
-        raise ValueError(f"{path} needs 'front' and 'key'")
+    if not cfg.get("front") or not cfg.get("credentials"):
+        raise ValueError(f"{path} needs mutual TLS pairing")
     return cfg
 
 
@@ -694,8 +798,8 @@ def main(argv=None) -> int:
             return 0
 
     cfg = {} if args.print else load_config(args.config)
-    host = cfg.get("host", "")                      # the computer name is sent only if agent.json sets one
-    pusher = None if args.print else Pusher(cfg["front"], cfg["key"])
+    host = ""   # No host label in telemetry.
+    pusher = None if args.print else Pusher(cfg["front"], cfg["credentials"])
 
     reader = None
     codex_exe = None if cfg.get("codexLimits") is False else find_codex(cfg.get("codex"))
@@ -711,6 +815,7 @@ def main(argv=None) -> int:
         return build_snapshot(store, time.time(), host, reader.latest if reader else None)
 
     store = Store()
+    claude_refresh = ClaudeRefresh() if not (args.once or args.print) else None
     tailers = [Tailer(claude_root(), store.claude_line), Tailer(codex_root(), store.codex_line)]
     since = time.time() - HISTORY_DAYS * 86400
     for t in tailers:
@@ -740,14 +845,17 @@ def main(argv=None) -> int:
                 config_mtime = stamp
                 try:
                     cfg = load_config(args.config)
-                    pusher = Pusher(cfg["front"], cfg["key"])
+                    pusher = Pusher(cfg["front"], cfg["credentials"])
                     pending, retry_at, failing_since = True, 0.0, None
                     logging.info("Config reloaded, pushing to %s", pusher.url)
-                except (OSError, ValueError) as err:
-                    logging.warning("Config not reloaded: %s", err)
+                except (OSError, ValueError, TypeError, KeyError):
+                    logging.error("Secure configuration unavailable. Stopping the previous connection.")
+                    return 1
         for t in tailers:
             pending = t.poll() or pending
         pending = store.read_claude_status(claude_status_file()) or pending
+        if claude_refresh:
+            claude_refresh.maybe_start(now, store, cfg)
         if reader and reader.changes != codex_changes:
             codex_changes, pending = reader.changes, True
         if now - last_prune >= 60:
@@ -769,10 +877,10 @@ def main(argv=None) -> int:
                     return 1
             if args.once:
                 return 0
-        if (failing_since and cfg.get("frontId") and now - failing_since >= REDISCOVER_AFTER
+        if (failing_since and cfg.get("credentials") and now - failing_since >= REDISCOVER_AFTER
                 and now - last_search >= REDISCOVER_EVERY and not (finder and finder.is_alive())):
             last_search = now
-            finder = threading.Thread(target=find_front, args=(args.config, cfg["frontId"], pusher.url), daemon=True)
+            finder = threading.Thread(target=find_front, args=(args.config, cfg["credentials"], pusher.url), daemon=True)
             finder.start()
         time.sleep(POLL_SECONDS)
 

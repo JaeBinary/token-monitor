@@ -1,34 +1,17 @@
-"""Finding the Toss Front on the local network and pairing with it.
-
-The Front app answers GET /v1/hello on port 9000 without a key, so the PC asks every address of
-its own /24 networks; only outgoing connections, so the Windows firewall needs no rule. Pairing
-sends the six-digit code shown on the Front together with a key generated here; from then on the
-agent pushes with that key. The Front's install id, kept in agent.json, finds it again after its
-address changes.
-"""
-
+"""Local discovery, two-screen pairing and authenticated address changes."""
 from __future__ import annotations
 
 import concurrent.futures
+import functools
 import ipaddress
 import json
 import os
-import secrets
 import socket
-import urllib.error
-import urllib.request
 from pathlib import Path
 
-PORT = 9000
-APP = "tokenmonitor"
-_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))   # LAN only, never through a proxy
+import secure
 
-PAIR_ERRORS = {
-    400: "Front가 요청을 거부했습니다.",
-    403: "코드가 맞지 않습니다.",
-    409: "Front에 연결 코드가 표시돼 있지 않습니다. Front 메뉴에서 'PC 연결 코드 보기'를 누르세요.",
-    429: "잘못된 코드를 여러 번 입력했습니다. 30초 뒤 Front에 새로 표시되는 코드로 다시 시도하세요.",
-}
+PORT = 9000
 
 
 class PairError(Exception):
@@ -58,41 +41,64 @@ def local_networks() -> list[ipaddress.IPv4Network]:
     return networks
 
 
-def hello(host: str, port: int = PORT, timeout: float = 1.0) -> dict | None:
-    """The Front's self-description, or None when host is not a Token Monitor Front."""
+@functools.lru_cache(maxsize=1)
+def discovery_link():
+    return secure.Link(secure.create_identity(), enrollment=True)
+
+
+@functools.lru_cache(maxsize=1)
+def paired_link(credentials):
+    return secure.Link(secure.unseal(credentials))
+
+
+def hello(host: str, port: int = PORT, timeout: float = 2.0, *, credentials=None) -> dict | None:
     try:
-        with _OPENER.open(f"http://{host}:{port}/v1/hello", timeout=timeout) as response:
-            data = json.load(response)
-    except (OSError, ValueError):
+        link = paired_link(credentials) if credentials else discovery_link()
+        reply = link.request(host, port, {"type": "hello"}, timeout)
+        if reply.get("status") != "ok" or bool(reply.get("trusted")) != bool(credentials):
+            return None
+        return {"host": host, "name": str(reply.get("name", "Token Monitor"))[:80],
+                "version": str(reply.get("version", ""))[:32], "paired": bool(credentials),
+                "pairing": bool(reply.get("pairing"))}
+    except (ValueError, OSError, KeyError, TypeError):
         return None
-    if not isinstance(data, dict) or data.get("app") != APP:
-        return None
-    return {**data, "host": host}
 
 
-def discover(hosts: list[str] | None = None, port: int = PORT, timeout: float = 0.8, workers: int = 64) -> list[dict]:
-    """Every Front that answers, searching this PC's /24 networks unless hosts are given."""
+def discover(hosts=None, port=PORT, timeout=1.2, workers=32, *, credentials=None):
     if hosts is None:
         hosts = [str(h) for network in local_networks() for h in network.hosts()]
+    if not credentials:
+        discovery_link()
+    else:
+        paired_link(credentials)
+    def probe(host):
+        return hello(host, port, timeout, credentials=credentials)
     with concurrent.futures.ThreadPoolExecutor(workers) as pool:
-        return [found for found in pool.map(lambda h: hello(h, port, timeout), hosts) if found]
+        return [found for found in pool.map(probe, hosts) if found]
 
 
-def pair(host: str, code: str, port: int = PORT, timeout: float = 5.0) -> str:
-    """Hands the Front a new access key, authorized by the code on its screen. Returns the key."""
-    key = secrets.token_urlsafe(32)
-    body = json.dumps({"code": code.strip().replace(" ", ""), "key": key, "host": socket.gethostname()}).encode("utf-8")
-    request = urllib.request.Request(f"http://{host}:{port}/v1/pair", data=body, method="POST",
-                                     headers={"Content-Type": "application/json"})
+def pair(host: str, code: str, *, confirm, port=PORT, timeout=8.0) -> str:
+    """Pin only after both users approve the same certificate comparison on this TLS session."""
+    code = code.replace(" ", "")
+    if not (len(code) == 6 and code.isascii() and code.isdigit()):
+        raise PairError("6자리 숫자를 입력하세요.")
     try:
-        with _OPENER.open(request, timeout=timeout) as response:
-            response.read()
-    except urllib.error.HTTPError as err:
-        err.close()
-        raise PairError(PAIR_ERRORS.get(err.code, f"Front 응답 오류 (HTTP {err.code})")) from None
-    except OSError as err:
-        raise PairError(f"Front에 연결하지 못했습니다 ({err}).") from None
-    return key
+        identity = secure.create_identity()
+        with secure.Link(identity, enrollment=True).connect(host, port, timeout) as (channel, cert):
+            secure.send(channel, {"type": "pair", "code": code})
+            reply = secure.receive(channel)
+            if reply.get("status") != "compare":
+                raise PairError("연결 코드가 맞지 않거나 만료됐습니다. Front를 확인하세요.")
+            check = secure.comparison(cert, identity["client"])
+            pending = secure.seal(identity, cert)
+            channel.settimeout(105)
+            approved = confirm(check) is True
+            secure.send(channel, {"type": "confirm", "approved": approved})
+            if not approved or secure.receive(channel).get("status") != "paired":
+                raise PairError("양쪽 기기에서 인증을 승인해야 합니다.")
+        return pending
+    except (ValueError, OSError, KeyError) as err:
+        raise PairError("보안 연결에 실패했습니다. Front에서 연결 코드를 새로 열어 주세요.") from err
 
 
 def load_config(path: Path) -> dict:
@@ -111,23 +117,23 @@ def write_config(path: Path, cfg: dict) -> None:
     os.replace(staging, path)
 
 
-def save_pairing(path: Path, front: dict, key: str, port: int = PORT) -> dict:
-    """Stores the paired Front in agent.json, keeping any other agent options."""
+def save_pairing(path: Path, front: dict, credentials: str, port: int = PORT) -> None:
     cfg = load_config(path)
-    cfg.update(front=f"http://{front['host']}:{port}", key=key, frontId=front.get("id"), frontName=front.get("name"))
+    for old in ("key", "frontId", "host"):
+        cfg.pop(old, None)
+    cfg.update(front=f"tls://{secure.address(front['host'])}:{port}", credentials=credentials,
+               frontName=front.get("name") or "Token Monitor")
     write_config(path, cfg)
-    return cfg
 
 
-def relocate(path: Path, front_id: str, current_url: str, hosts: list[str] | None = None, port: int = PORT) -> str | None:
-    """Looks for the paired Front at a new address; rewrites agent.json and returns the new URL if it moved."""
-    for found in discover(hosts, port):
-        if found.get("id") == front_id:
-            url = f"http://{found['host']}:{port}"
-            if current_url.rstrip("/").removesuffix("/v1/snapshot") == url:
-                return None
-            cfg = load_config(path)
-            cfg["front"] = url
-            write_config(path, cfg)
-            return url
+def relocate(path: Path, credentials: str, current_url: str, hosts=None, port=PORT) -> str | None:
+    for found in discover(hosts, port, credentials=credentials):
+        url = f"tls://{found['host']}:{port}"
+        cfg = load_config(path)
+        if cfg.get("credentials") != credentials or cfg.get("front") != current_url or url == current_url:
+            return None
+        cfg["front"] = url
+        cfg["frontName"] = found["name"]
+        write_config(path, cfg)
+        return url
     return None

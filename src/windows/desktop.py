@@ -33,64 +33,64 @@ import pairing
 import agent
 import control
 
-INK, BODY, SUB, FAINT = "#191f28", "#333d4b", "#6b7684", "#8b95a1"
-BLUE, BLUE_SOFT, RED, LINE = "#3182f6", "#e8f3ff", "#f04452", "#e5e8eb"
+INK, BODY, SUB, FAINT = "#f4f5f7", "#dce0e7", "#b3bac6", "#a2acbb"
+BLUE, BLUE_SOFT, RED, LINE = "#529bff", "#1b3554", "#ff8593", "#3c424d"
 HEADER = 66
 
 STYLE = """
-QWidget {font-family:"Pretendard";font-size:15px;font-weight:400;color:#191f28;}
-QWidget#root {background:#f2f4f6;}
+QWidget {font-family:"Pretendard";font-size:15px;font-weight:400;color:#f4f5f7;}
+QWidget#root {background:#101013;}
 QLabel {background:transparent;}
-QFrame#sheet {background:#ffffff;border:0;border-radius:18px;}
-QScrollArea, QWidget#fronts {background:#ffffff;border:0;}
+QFrame#sheet {background:#1e2027;border:0;border-radius:18px;}
+QScrollArea, QWidget#fronts {background:#1e2027;border:0;}
 QScrollBar:vertical {background:transparent;width:10px;}
-QScrollBar::handle:vertical {background:#d1d6db;border-radius:3px;min-height:28px;margin:0 0 0 4px;}
-QScrollBar::handle:vertical:hover {background:#8b95a1;}
+QScrollBar::handle:vertical {background:#444b59;border-radius:3px;min-height:28px;margin:0 0 0 4px;}
+QScrollBar::handle:vertical:hover {background:#a2acbb;}
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {height:0;}
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {background:transparent;}
-QFrame#rule {background:#d1d6db;border:0;}
-QPushButton {min-height:22px;padding:9px 15px;border:0;border-radius:11px;background:#f2f4f6;color:#333d4b;
+QFrame#rule {background:#444b59;border:0;}
+QPushButton {min-height:22px;padding:9px 15px;border:0;border-radius:11px;background:#2b2f38;color:#dce0e7;
     font-weight:600;outline:none;}
-QPushButton:hover {background:#e5e8eb;}
-QPushButton:pressed {background:#d1d6db;}
-QPushButton:disabled {background:#f2f4f6;color:#b0b8c1;}
-QPushButton#primary {background:#3182f6;color:#ffffff;}
-QPushButton#primary:hover {background:#2272eb;}
-QPushButton#primary:pressed {background:#1b64da;}
-QPushButton#primary:disabled {background:#c9e2ff;color:#ffffff;}
-QPushButton#minor {background:#e8f3ff;color:#1b64da;}
-QPushButton#minor:hover {background:#c9e2ff;}
-QPushButton#minor:pressed {background:#90c2ff;}
-QPushButton#minor:disabled {background:#f2f4f6;color:#b0b8c1;}
-QPushButton#danger {background:#ffeeee;color:#e42939;}
-QPushButton#danger:hover {background:#ffd4d6;}
-QPushButton#danger:pressed {background:#feafb4;}
-QPushButton#destructive {background:#f04452;color:#ffffff;}
-QPushButton#destructive:hover {background:#e42939;}
+QPushButton:hover {background:#3c424d;}
+QPushButton:pressed {background:#444b59;}
+QPushButton:disabled {background:#2b2f38;color:#919baa;}
+QPushButton#primary {background:#2469d7;color:#ffffff;}
+QPushButton#primary:hover {background:#2b73dc;}
+QPushButton#primary:pressed {background:#195cc3;}
+QPushButton#primary:disabled {background:#263950;color:#9caec6;}
+QPushButton#minor {background:#1b3554;color:#8fc4ff;}
+QPushButton#minor:hover {background:#284665;}
+QPushButton#minor:pressed {background:#31567d;}
+QPushButton#minor:disabled {background:#2b2f38;color:#919baa;}
+QPushButton#danger {background:#46242d;color:#ff93a0;}
+QPushButton#danger:hover {background:#572b36;}
+QPushButton#danger:pressed {background:#68333d;}
+QPushButton#destructive {background:#bd3547;color:#ffffff;}
+QPushButton#destructive:hover {background:#ae2f42;}
 QPushButton#destructive:pressed {background:#d22030;}
 QPushButton#windowTool,QPushButton#closeTool,QPushButton#frontRow {background:transparent;padding:0;min-height:0;
     border-radius:10px;}
-QPushButton#windowTool:hover {background:#e5e8eb;}
-QPushButton#windowTool:pressed {background:#d1d6db;}
-QPushButton#closeTool:hover {background:#f04452;}
+QPushButton#windowTool:hover {background:#3c424d;}
+QPushButton#windowTool:pressed {background:#444b59;}
+QPushButton#closeTool:hover {background:#bd3547;}
 QPushButton#closeTool:pressed {background:#d22030;}
-QPushButton:focus {background:#d1d6db;}
-QPushButton#primary:focus {background:#1b64da;}
-QPushButton#minor:focus {background:#90c2ff;}
-QPushButton#danger:focus {background:#feafb4;}
+QPushButton:focus {background:#444b59;}
+QPushButton#primary:focus {background:#195cc3;}
+QPushButton#minor:focus {background:#31567d;}
+QPushButton#danger:focus {background:#68333d;}
 QPushButton#destructive:focus {background:#d22030;}
-QLineEdit {border:0;border-radius:11px;padding:9px 12px;background:#f2f4f6;color:#191f28;font-weight:500;
-    selection-background-color:#3182f6;selection-color:#ffffff;}
-QLineEdit:focus {background:#e8f3ff;}
-QToolTip {background:#191f28;color:#ffffff;border:0;padding:6px 9px;}
+QLineEdit {border:0;border-radius:11px;padding:9px 12px;background:#2b2f38;color:#f4f5f7;font-weight:500;
+    selection-background-color:#2469d7;selection-color:#ffffff;}
+QLineEdit:focus {background:#1b3554;}
+QToolTip {background:#343a45;color:#ffffff;border:0;padding:6px 9px;}
 """
 
 PILL = {  # background, text, dot
-    "ok": ("#f0faf6", "#027648", "#03b26c"),
-    "warn": ("#fff3e0", "#c25e00", "#fe9800"),
-    "bad": ("#ffeeee", "#d22030", "#f04452"),
-    "busy": ("#e8f3ff", "#1b64da", "#3182f6"),
-    "idle": ("#f2f4f6", "#4e5968", "#b0b8c1"),
+    "ok": ("#12342c", "#56e7aa", "#24ce92"),
+    "warn": ("#432f18", "#ffc478", "#ffaf45"),
+    "bad": ("#46242d", "#ff93a0", "#ff8593"),
+    "busy": ("#1b3554", "#8fc4ff", "#529bff"),
+    "idle": ("#2b2f38", "#c4ccd9", "#919baa"),
 }
 
 
@@ -134,7 +134,7 @@ def step(number: str, title: str) -> QWidget:
     badge = QLabel(number)
     badge.setFixedSize(24, 24)
     badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
-    badge.setStyleSheet(f"background:{BLUE_SOFT};color:#1b64da;border-radius:12px;font-size:13px;font-weight:700;")
+    badge.setStyleSheet(f"background:{BLUE_SOFT};color:#8fc4ff;border-radius:12px;font-size:13px;font-weight:700;")
     line.addWidget(badge)
     line.addWidget(label(title, 17, INK, 700))
     line.addStretch()
@@ -150,14 +150,14 @@ def symbol(kind: str, size: int, ratio: float) -> QPixmap:
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     p.scale(size / 48, size / 48)
     p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(QColor("#ffeeee" if kind == "warning" else "#f2f4f6"))
+    p.setBrush(QColor("#46242d" if kind == "warning" else "#2b2f38"))
     p.drawRoundedRect(QRectF(0, 0, 48, 48), 15, 15)
     if kind == "warning":
         p.setPen(pen(RED, 2.4))
         p.drawLine(QPointF(24, 15), QPointF(24, 27))
         p.drawPoint(QPointF(24, 33))
     else:
-        p.setPen(pen("#4e5968", 2))
+        p.setPen(pen("#c4ccd9", 2))
         p.setBrush(QColor("#ffffff"))
         p.drawRoundedRect(QRectF(15, 9, 18, 30), 4, 4)
         p.setPen(pen(icon.CLAUDE, 3))
@@ -221,20 +221,20 @@ class Check(QCheckBox):
         active = self.isEnabled()
         if active and (self.underMouse() or self.hasFocus()):
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor(BLUE_SOFT if self.hasFocus() else "#f2f4f6"))
+            p.setBrush(QColor(BLUE_SOFT if self.hasFocus() else "#2b2f38"))
             p.drawRoundedRect(QRectF(self.rect()), 10, 10)
         x, y = 8.0, (self.height() - 20) / 2
         if self.isChecked():
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor(BLUE if active else "#b0b8c1"))
+            p.setBrush(QColor(BLUE if active else "#919baa"))
             p.drawRoundedRect(QRectF(x, y, 20, 20), 6, 6)
             p.setPen(pen("#ffffff", 2.2))
             p.drawPolyline(QPolygonF([QPointF(x + 5, y + 10), QPointF(x + 8.6, y + 13.7), QPointF(x + 15.5, y + 6.4)]))
         else:
-            p.setBrush(QColor("#ffffff" if active else "#f2f4f6"))
-            p.setPen(pen(BLUE if active and self.underMouse() else "#b0b8c1", 1.6))
+            p.setBrush(QColor("#1e2027" if active else "#2b2f38"))
+            p.setPen(pen(BLUE if active and self.underMouse() else "#919baa", 1.6))
             p.drawRoundedRect(QRectF(x + 1, y + 1, 18, 18), 5, 5)
-        p.setPen(QColor(BODY if active else "#b0b8c1"))
+        p.setPen(QColor(BODY if active else "#919baa"))
         p.setFont(self.font())
         p.drawText(self.rect().adjusted(37, 0, -3, 0), Qt.AlignmentFlag.AlignVCenter, self.text())
         p.end()
@@ -258,7 +258,7 @@ class WindowButton(QPushButton):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.translate(self.width() / 2, self.height() / 2)
-        p.setPen(pen("#ffffff" if self.mode == "close" and self.underMouse() else "#4e5968", 1.6))
+        p.setPen(pen("#ffffff" if self.mode == "close" and self.underMouse() else "#c4ccd9", 1.6))
         if self.mode == "close":
             p.drawLine(-5, -5, 5, 5)
             p.drawLine(-5, 5, 5, -5)
@@ -293,7 +293,7 @@ class FrontRow(QPushButton):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         if self.isChecked() or self.underMouse():
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor(BLUE_SOFT if self.isChecked() else "#f9fafb"))
+            p.setBrush(QColor(BLUE_SOFT if self.isChecked() else "#2a2e36"))
             p.drawRoundedRect(QRectF(self.rect()), 12, 12)
         center = QPointF(22, self.height() / 2)
         if self.isChecked():
@@ -303,7 +303,7 @@ class FrontRow(QPushButton):
             p.setBrush(QColor("#ffffff"))
             p.drawEllipse(center, 4, 4)
         else:
-            p.setPen(pen("#b0b8c1", 1.6))
+            p.setPen(pen("#919baa", 1.6))
             p.setBrush(QColor("#ffffff"))
             p.drawEllipse(center, 9, 9)
         font = QFont(self.font())
@@ -384,7 +384,7 @@ class CodeInput(QWidget):
             x = i * (self.CELL + self.GAP) + (self.MIDDLE - self.GAP if i >= 3 else 0)
             cell = QRectF(x + 1, 1, self.CELL - 2, self.HEIGHT - 2)
             active = self.hasFocus() and i == current
-            p.setBrush(QColor("#ffeeee" if self.error else BLUE_SOFT if active else "#f2f4f6"))
+            p.setBrush(QColor("#46242d" if self.error else BLUE_SOFT if active else "#2b2f38"))
             p.setPen(pen(RED if self.error and active else BLUE, 2) if active else Qt.PenStyle.NoPen)
             p.drawRoundedRect(cell, 12, 12)
             if i < len(self.value):
@@ -412,7 +412,7 @@ class Scrim(QWidget):
 
     def paintEvent(self, event):
         p = QPainter(self)
-        p.fillRect(self.rect(), QColor(25, 31, 40, 82))
+        p.fillRect(self.rect(), QColor(0, 0, 0, 143))
         p.end()
 
 
@@ -453,7 +453,7 @@ class Dialog(QDialog):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor("#ffffff"))
+        p.setBrush(QColor("#242731"))
         p.drawRoundedRect(QRectF(self.rect()), 20, 20)
         p.end()
 
@@ -510,8 +510,8 @@ class Window(QWidget):
         margins = (ctypes.c_int * 4)(1, 1, 1, 1)        # a frame of 1 px reaching into the client keeps the shadow
         dwm.DwmExtendFrameIntoClientArea(hwnd, margins)
         if sys.getwindowsversion().build >= 22000:
-            # DWMWA_WINDOW_CORNER_PREFERENCE = round; DWMWA_BORDER_COLOR = #e5e8eb instead of the dark default
-            for attribute, value in ((33, 2), (34, 0x00EBE8E5)):
+            # DWMWA_WINDOW_CORNER_PREFERENCE = round; DWMWA_BORDER_COLOR = #3c424d instead of the dark default
+            for attribute, value in ((33, 2), (34, 0x004D423C)):
                 setting = ctypes.c_int(value)
                 dwm.DwmSetWindowAttribute(hwnd, attribute, ctypes.byref(setting), ctypes.sizeof(setting))
         # SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED: apply the new frame now
@@ -538,8 +538,11 @@ class Window(QWidget):
 
 
 class Monitor(Window):
+    compare_requested = Signal(object)
+
     def __init__(self, offline: bool = False, uninstall: bool = False):
         super().__init__()
+        self.compare_requested.connect(self.compare_certificates)
         self.offline, self.for_uninstall = offline, uninstall
         self.relays: set[Relay] = set()
         self.fronts: list[FrontRow] = []
@@ -632,7 +635,7 @@ class Monitor(Window):
         texts = QVBoxLayout()
         texts.setSpacing(3)
         texts.addWidget(label("Toss Front와 연결", 22, INK, 700))
-        texts.addWidget(label("Front 화면에 표시된 6자리 코드로 이 PC를 연결합니다. 두 기기는 같은 Wi-Fi에 있어야 합니다.", 14, SUB))
+        texts.addWidget(label("Front의 연결 코드를 열고 두 기기에서 인증서를 확인하세요.", 14, SUB))
         intro.addLayout(texts, 1)
         self.back_button = button("돌아가기", lambda: self.show_status_page())
         intro.addWidget(self.back_button, 0, Qt.AlignmentFlag.AlignBottom)
@@ -674,7 +677,7 @@ class Monitor(Window):
 
         right, area = sheet(10)
         area.addWidget(step("2", "연결 코드"))
-        area.addWidget(label("Front 화면의 숫자 6자리를 입력하세요. 코드는 10분 동안 유효합니다.", 14, SUB, wrap=True))
+        area.addWidget(label("6자리를 입력한 뒤 두 화면의 인증번호를 대조하세요.", 14, SUB, wrap=True))
         area.addSpacing(6)
         self.code = CodeInput()
         self.code.changed.connect(lambda *_: self.update_connect())
@@ -775,6 +778,25 @@ class Monitor(Window):
     def update_connect(self) -> None:
         self.pair_button.setEnabled(self.selected_front() is not None and len(self.code.value) == 6)
 
+    def compare_certificates(self, question) -> None:
+        check, finished, result = question
+        parts = check.split()
+        formatted = " ".join(parts[:4]) + "\n" + " ".join(parts[4:])
+        ask = Dialog(self, "두 기기의 인증번호를 확인하세요",
+                     formatted + "\n\nFront와 두 줄이 모두 일치할 때만 양쪽에서 승인하세요. 90초 후 취소됩니다.",
+                     [("취소", "minor", False), ("일치함", "primary", True)])
+        timer = QTimer(ask)
+        timer.setSingleShot(True)
+        timer.timeout.connect(ask.reject)
+        timer.start(90000)
+        result.append(ask.exec() == QDialog.DialogCode.Accepted)
+        finished.set()
+
+    def verify_peer(self, check: str) -> bool:
+        finished, result = threading.Event(), []
+        self.compare_requested.emit((check, finished, result))
+        return finished.wait(95) and result[0]
+
     def pair(self) -> None:
         front = self.selected_front()
         if not front or len(self.code.value) != 6 or not self.pair_button.isEnabled():
@@ -787,9 +809,9 @@ class Monitor(Window):
         self.code_error.setText("")
 
         def job():
-            key = pairing.pair(front["host"], code)
+            key = pairing.pair(front["host"], code, confirm=self.verify_peer)
             control.finish_pairing(front, key, autostart)
-            if statusline:
+            if statusline and control.current_statusline() != "ours":
                 control.apply_statusline(True)
             return front
 
@@ -832,7 +854,7 @@ class Monitor(Window):
         row.addSpacing(6)
         row.addWidget(button("다시 연결", self.show_setup_page, "minor"))
         area.addLayout(row)
-        self.notice = label("", 14, "#027648", 600, wrap=True)
+        self.notice = label("", 14, "#56e7aa", 600, wrap=True)
         self.notice.hide()
         area.addWidget(self.notice)
         col.addWidget(front)
@@ -905,7 +927,7 @@ class Monitor(Window):
             cfg = control.paired_front()
             host = control.front_host(cfg)
             return {"name": cfg.get("frontName") or "Front", "host": host,
-                    "reply": pairing.hello(host, timeout=1.5) if host else None,
+                    "reply": pairing.hello(host, timeout=2, credentials=cfg["credentials"]) if host else None,
                     "running": control.agent_running(), "link": control.link_state(),
                     "line": control.current_statusline(), "autostart": control.startup_registered()}
 
@@ -921,7 +943,7 @@ class Monitor(Window):
         reached, since = s["link"]
         if s["reply"]:
             self.front_pill.set("ok", "응답함")
-            self.front_detail.setText(f"{s['host']} · Front 앱 {s['reply'].get('version', '')}".rstrip())
+            self.front_detail.setText(f"{s['host']} · TLS 1.3 상호 인증 · Front {s['reply'].get('version', '')}".rstrip())
         else:
             self.front_pill.set("bad", "응답 없음")
             self.front_detail.setText(f"{s['host']} · Front 앱이 켜져 있고 같은 Wi-Fi에 있는지 확인하세요.")

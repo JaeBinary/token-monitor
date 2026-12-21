@@ -1,7 +1,7 @@
 # Builds .local\dist\token-monitor.apk with the JDK and Android tools from prepare-tools.ps1.
 # publish-release.ps1 then attaches it to a GitHub release; binaries are not committed.
 # The signing key is created on first use under %LOCALAPPDATA%\TokenMonitor\signing, outside the source tree.
-param([string]$Tools)
+param([string]$Tools, [switch]$SideBySide)
 $ErrorActionPreference='Stop'
 $source=Split-Path -Parent $PSScriptRoot
 $root=Split-Path -Parent $source
@@ -59,8 +59,10 @@ try {
     Invoke-Checked "$javaDir\java.exe" @('-cp',"$toolsDir\lib\d8.jar",'com.android.tools.r8.D8','--release',
         '--min-api','30','--lib',$platform,'--output',$dex,"$work\app.jar")
     Invoke-Checked "$toolsDir\aapt2.exe" @('compile','--dir',"$source\android\res",'-o',"$work\res.zip")
-    Invoke-Checked "$toolsDir\aapt2.exe" @('link','-o',"$work\input.apk",'-I',$platform,
-        '--manifest',"$source\android\AndroidManifest.xml","$work\res.zip")
+    $rename=@()
+    if ($SideBySide) { $rename=@('--rename-manifest-package','com.jaebinary.tokenmonitor.secure') }
+    Invoke-Checked "$toolsDir\aapt2.exe" (@('link','-o',"$work\input.apk",'-I',$platform,
+        '--manifest',"$source\android\AndroidManifest.xml","$work\res.zip")+$rename)
     # Assets go in with jar: aapt2 -A on Windows stores nested paths with backslashes.
     Invoke-Checked "$javaDir\jar.exe" @('--update','--no-manifest','--file',"$work\input.apk",'-C',$dex,'classes.dex','-C',$work,'assets')
     Invoke-Checked "$toolsDir\zipalign.exe" @('-f','4',"$work\input.apk","$work\aligned.apk")

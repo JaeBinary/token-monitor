@@ -42,11 +42,11 @@ def config_path() -> Path:
 def paired_front() -> dict:
     """agent.json of the paired Front, or {} before pairing."""
     cfg = pairing.load_config(config_path())
-    return cfg if cfg.get("key") else {}
+    return cfg if cfg.get("credentials") and cfg.get("front", "").startswith("tls://") else {}
 
 
 def front_host(cfg: dict) -> str:
-    return cfg.get("front", "").removeprefix("http://").split(":")[0]
+    return cfg.get("front", "").removeprefix("tls://").split(":")[0]
 
 
 # ----- programs and Windows registration
@@ -247,14 +247,17 @@ def apply_statusline(enable: bool) -> None:
 
 def refresh_statusline() -> None:
     """Keeps a status line that is already ours pointing at this copy of the program."""
-    if current_statusline() == "ours":
+    if current_statusline() == "ours" and read_settings(claude_settings_path()).get("statusLine", {}).get("command") != statusline_command():
         apply_statusline(True)
 
 
 # ----- pairing, installation, removal
 
-def finish_pairing(front: dict, key: str, autostart: bool = True) -> None:
-    pairing.save_pairing(config_path(), front, key)
+def finish_pairing(front: dict, credentials: str, autostart: bool = True) -> None:
+    verified = pairing.hello(front["host"], timeout=5, credentials=credentials)
+    if verified:
+        front = verified
+    pairing.save_pairing(config_path(), front, credentials)
     if autostart:
         register_startup()
     else:

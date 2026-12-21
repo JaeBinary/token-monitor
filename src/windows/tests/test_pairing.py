@@ -1,6 +1,7 @@
 """Tests for pairing and setup (src/windows/pairing.py, src/windows/control.py) against a fake Front."""
 
-import http.server
+import socket
+import ssl
 import json
 import os
 import re
@@ -15,71 +16,129 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import pairing  # noqa: E402
 import control  # noqa: E402
-
-
-class FakeFront(http.server.BaseHTTPRequestHandler):
-    code = "123456"
-    keys: list = []
-
-    def do_GET(self):
-        if self.path != "/v1/hello":
-            self.send_error(404)
-            return
-        body = json.dumps({"app": "tokenmonitor", "id": "front-1", "name": "JBK-Front", "paired": False,
-                           "pairing": True}).encode()
-        self.send_response(200)
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-    def do_POST(self):
-        data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        if data.get("code") != self.code:
-            self.send_response(403)
-        else:
-            self.keys.append(data["key"])
-            self.send_response(204)
-        self.end_headers()
-
-    def log_message(self, *args):
-        pass
+import secure
+import agent
 
 
 class Pairing(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FakeFront)
-        cls.port = cls.server.server_address[1]
-        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.server.shutdown()
-
-    def test_discover_finds_the_front_only(self):
-        found = pairing.discover(["127.0.0.1", "127.0.0.2"], port=self.port, timeout=1)
-        self.assertEqual([(f["host"], f["name"], f["id"]) for f in found], [("127.0.0.1", "JBK-Front", "front-1")])
-
-    def test_pair_sends_a_new_key_and_reports_a_wrong_code(self):
-        key = pairing.pair("127.0.0.1", "123 456", port=self.port)
-        self.assertRegex(key, r"^[A-Za-z0-9_-]{24,128}$")
-        self.assertEqual(FakeFront.keys[-1], key)
-        with self.assertRaisesRegex(pairing.PairError, "코드가 맞지 않습니다"):
-            pairing.pair("127.0.0.1", "000000", port=self.port)
-
-    def test_save_pairing_keeps_options_and_relocate_follows_the_id(self):
+    def test_only_known_front_can_change_address(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "agent.json"
-            path.write_text(json.dumps({"codexLimits": False, "front": "http://10.0.0.9:9000"}), encoding="utf-8")
-            pairing.save_pairing(path, {"host": "10.0.0.5", "id": "front-1", "name": "JBK-Front"}, "k" * 30)
-            cfg = json.loads(path.read_text(encoding="utf-8"))
-            self.assertEqual((cfg["codexLimits"], cfg["front"], cfg["frontId"]), (False, "http://10.0.0.5:9000", "front-1"))
+            path.write_text('{"codexLimits":false,"key":"legacy","frontId":"public"}')
+            pairing.save_pairing(path, {"host": "10.0.0.5", "name": "GW-Front"}, "sealed")
+            cfg = pairing.load_config(path)
+            self.assertFalse(cfg["codexLimits"])
+            self.assertNotIn("key", cfg)
+            self.assertNotIn("frontId", cfg)
+            with mock.patch.object(pairing, "discover", return_value=[{"host":"10.0.0.8","name":"GW-Front"}]) as find:
+                self.assertIsNone(pairing.relocate(path,"stale",cfg["front"]))
+                self.assertEqual(pairing.relocate(path,"sealed",cfg["front"]), "tls://10.0.0.8:9000")
+                self.assertEqual(find.call_args.kwargs["credentials"], "sealed")
 
-            url = f"http://127.0.0.1:{self.port}"
-            self.assertEqual(pairing.relocate(path, "front-1", cfg["front"] + "/v1/snapshot", ["127.0.0.1"], self.port), url)
-            self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["front"], url)
-            self.assertIsNone(pairing.relocate(path, "front-1", url + "/v1/snapshot", ["127.0.0.1"], self.port))
-            self.assertIsNone(pairing.relocate(path, "other-front", url, ["127.0.0.1"], self.port))
+    def test_wrong_code_fails_before_link_creation(self):
+        with self.assertRaises(pairing.PairError):
+            pairing.pair("127.0.0.1", "", confirm=lambda _: True)
+
+
+@unittest.skipUnless(sys.platform == "win32", "DPAPI")
+class MutualTLS(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import datetime
+        from cryptography import x509
+        from cryptography.hazmat.primitives import hashes, serialization as ser
+        from cryptography.hazmat.primitives.asymmetric import ec
+        cls.pc = secure.create_identity()
+        cls.other = secure.create_identity()
+        key = ec.generate_private_key(ec.SECP256R1())
+        name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "Test Front")])
+        now = datetime.datetime.now(datetime.timezone.utc)
+        cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name)
+                .public_key(key.public_key()).serial_number(x509.random_serial_number())
+                .not_valid_before(now - datetime.timedelta(days=1))
+                .not_valid_after(now + datetime.timedelta(days=1)).sign(key, hashes.SHA256()))
+        cls.leaf = cert.public_bytes(ser.Encoding.DER)
+        cls.ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        cls.ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+        cls.ctx.verify_mode = ssl.CERT_REQUIRED
+        cls.ctx.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN
+        cls.ctx.load_verify_locations(cadata=cls.pc["pem"].split("-----BEGIN ENCRYPTED")[0])
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "test.pem"
+            p.write_bytes(cert.public_bytes(ser.Encoding.PEM) + key.private_bytes(
+                ser.Encoding.PEM, ser.PrivateFormat.PKCS8, ser.BestAvailableEncryption(b"test")))
+            cls.ctx.load_cert_chain(p, password="test")
+        cls.link = secure.seal(cls.pc, cls.leaf)
+
+    def start_server(self, mode):
+        server = socket.socket()
+        server.bind(("127.0.0.1", 0))
+        server.listen()
+        server.settimeout(4)
+        self.port = server.getsockname()[1]
+        self.url = "tls://127.0.0.1:" + str(self.port)
+        self.requests = []
+
+        def respond():
+            try:
+                with server, server.accept()[0] as s, self.ctx.wrap_socket(s, server_side=True) as c:
+                    c.settimeout(3)
+                    data = self.read(c)
+                    self.requests.append(data)
+                    if mode == "pair":
+                        secure.send(c, dict(protocol=secure.PROTOCOL, status="compare"))
+                        choice = self.read(c)
+                        if choice.get("approved"):
+                            secure.send(c, dict(protocol=secure.PROTOCOL, status="paired"))
+                    else:
+                        secure.send(c, dict(protocol=secure.PROTOCOL, status="accepted"))
+            except (OSError, ValueError):
+                pass
+        self.thread = threading.Thread(target=respond, daemon=True)
+        self.thread.start()
+        self.addCleanup(self.thread.join, 5)
+
+    @staticmethod
+    def read(c):
+        with c.makefile("rb") as f:
+            n = int.from_bytes(f.read(4), "big")
+            return json.loads(f.read(n))
+
+    def test_real_mtls_delivery(self):
+        self.start_server("data")
+        self.assertTrue(agent.Pusher(self.url, self.link).push({"v":1}))
+        self.assertEqual(self.requests, [{"type":"snapshot","data":{"v":1}}])
+
+    def test_foreign_client_rejected(self):
+        self.start_server("data")
+        self.assertFalse(agent.Pusher(self.url, secure.seal(self.other, self.leaf)).push({"v":1}))
+        self.assertFalse(self.requests)
+
+    def test_foreign_server_gets_no_data(self):
+        self.start_server("data")
+        wrong = ssl.PEM_cert_to_DER_cert(self.other["pem"].split("-----BEGIN ENCRYPTED")[0])
+        self.assertFalse(agent.Pusher(self.url, secure.seal(self.pc, wrong)).push({"v":1}))
+        self.assertFalse(self.requests)
+
+    def test_enrollment_requires_both_approvals(self):
+        for allowed in (True, False):
+            self.start_server("pair")
+            def confirm(number):
+                self.assertEqual(number, secure.comparison(self.leaf, self.pc["client"]))
+                return allowed
+            with mock.patch.object(secure, "create_identity", return_value=self.pc):
+                def pair():
+                    return pairing.pair("127.0.0.1", "123456", confirm=confirm, port=self.port)
+                if allowed:
+                    self.assertEqual(secure.unseal(pair())["client"], self.pc["client"])
+                else:
+                    with self.assertRaises(pairing.PairError):
+                        pair()
+            self.thread.join(4)
+
+    def test_enrollment_never_transmits_usage(self):
+        with self.assertRaises(ValueError):
+            secure.Link(self.pc, enrollment=True).request("127.0.0.1", 9000, {"type":"snapshot"}, 1)
 
 
 class SourceAgent(unittest.TestCase):

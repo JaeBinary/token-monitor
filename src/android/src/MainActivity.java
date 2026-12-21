@@ -24,20 +24,15 @@ import android.webkit.WebViewClient;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
-import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 
 /** Full-screen dashboard: the page is assets/ui, snapshots arrive through SnapshotServer. */
 public final class MainActivity extends Activity implements SnapshotHub.Display {
     static final int PORT = 9000;
-    private static final String KEY_FILE = "access-key.txt";    // pushed over adb by deploy-front.ps1
     private static final long TICK_MS = 3000;
     private static final int PAGE_LIGHT = 0xFFF2F4F6;            // --greyBackground in app.css, shown before the page paints
     private static final int PAGE_DARK = 0xFF101013;
@@ -48,11 +43,11 @@ public final class MainActivity extends Activity implements SnapshotHub.Display 
     private WebView web;
     private String lastSnapshot;
     private boolean pageReady;
+    private AlertDialog approval;
 
     private final Runnable tick = new Runnable() {
         @Override
         public void run() {
-            importKey();
             sendStatus();
             ui.postDelayed(this, TICK_MS);
         }
@@ -87,6 +82,7 @@ public final class MainActivity extends Activity implements SnapshotHub.Display 
         settings.setJavaScriptEnabled(true);
         settings.setAllowFileAccess(false);         // assets stay reachable through file:///android_asset
         settings.setAllowContentAccess(false);
+        settings.setBlockNetworkLoads(true);
         settings.setBuiltInZoomControls(true);
         settings.setDisplayZoomControls(false);
         settings.setTextZoom(100);
@@ -110,7 +106,6 @@ public final class MainActivity extends Activity implements SnapshotHub.Display 
         setContentView(web);
         web.loadUrl("file:///android_asset/ui/index.html");
 
-        getExternalFilesDir(null);                   // creates the folder the access key is pushed into
         ui.post(tick);
     }
 
@@ -125,6 +120,7 @@ public final class MainActivity extends Activity implements SnapshotHub.Display 
     protected void onStop() {
         if (wifiLock != null && wifiLock.isHeld()) wifiLock.release();
         hub.detach(this);
+        if (approval != null) approval.dismiss();
         super.onStop();
     }
 
@@ -198,12 +194,13 @@ public final class MainActivity extends Activity implements SnapshotHub.Display 
             String error = hub.serverError();
             status.put("address", address == null ? JSONObject.NULL : address);
             status.put("port", PORT);
-            status.put("keySet", hub.key() != null);
+            status.put("keySet", hub.paired());
             status.put("error", error == null ? JSONObject.NULL : error);
             status.put("theme", isDark() ? SnapshotHub.THEME_DARK : SnapshotHub.THEME_LIGHT);
             status.put("version", versionName());
             status.put("deviceName", hub.deviceName());
             String code = hub.pairingCode();
+            web.setContentDescription(code == null ? null : "PC 연결 코드 " + code);
             if (code == null) {
                 status.put("pairing", JSONObject.NULL);
             } else {
@@ -222,21 +219,23 @@ public final class MainActivity extends Activity implements SnapshotHub.Display 
         web.evaluateJavascript("window.TokenMonitor&&TokenMonitor." + method + "(" + JSONObject.quote(json) + ")", null);
     }
 
-    /** Moves an access key pushed over adb into private storage, then deletes the file. */
-    private void importKey() {
-        File dir = getExternalFilesDir(null);
-        File file = dir == null ? null : new File(dir, KEY_FILE);
-        if (file == null || !file.isFile()) return;
-        String key = null;
-        try (InputStream in = new FileInputStream(file)) {
-            byte[] buf = new byte[256];
-            int n = in.read(buf);
-            if (n > 0) key = new String(buf, 0, n, StandardCharsets.US_ASCII).trim();
-        } catch (IOException ignored) {
-        }
-        //noinspection ResultOfMethodCallIgnored
-        file.delete();
-        if (key != null && key.matches(SnapshotHub.KEY_PATTERN)) hub.setKey(key);
+    @Override public void showApproval(SnapshotHub.Approval request) {
+        String check = request.check.substring(0, 19) + "\n" + request.check.substring(20);
+        AlertDialog ask = dialog().setTitle("PC 인증서 확인")
+                .setMessage(check + "\n\nPC와 두 줄이 모두 일치할 때만 승인하세요. 기존 PC 연결은 교체됩니다.")
+                .setNegativeButton("취소", (d, which) -> hub.cancel(request))
+                .setPositiveButton("일치함", (d, which) -> request.answer(true))
+                .setOnCancelListener(d -> hub.cancel(request)).create();
+        if (approval != null) approval.dismiss();
+        approval = ask;
+        ask.show();
+        ask.getButton(AlertDialog.BUTTON_POSITIVE).setFilterTouchesWhenObscured(true);
+        Runnable timeout = () -> { if (ask.isShowing()) ask.cancel(); };
+        ui.postDelayed(timeout, 90000);
+        ask.setOnDismissListener(d -> {
+            if (approval == ask) approval = null;
+            ui.removeCallbacks(timeout);
+        });
     }
 
     private static String localAddress() {
@@ -268,7 +267,7 @@ public final class MainActivity extends Activity implements SnapshotHub.Display 
 
     private void showMenu() {
         // With a paired PC the code can be shown to pair another one, and hidden again.
-        boolean hideCode = hub.key() != null && hub.pairingCode() != null;
+        boolean hideCode = hub.paired() && hub.pairingCode() != null;
         String[] items = {"화면 테마", hideCode ? "PC 연결 코드 닫기" : "PC 연결 코드 보기", "화면 새로고침",
                 "Android 설정 열기", "홈 앱 변경"};
         dialog().setTitle(getApplicationInfo().loadLabel(getPackageManager()) + " " + versionName())
