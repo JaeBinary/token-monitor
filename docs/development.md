@@ -39,7 +39,7 @@ Windows PowerShell에서 저장소 루트를 기준으로 실행합니다. Windo
 .\src\scripts\build-windows.ps1
 ```
 
-- **Android** 서명 키는 첫 빌드 때 `%LOCALAPPDATA%\TokenMonitor\signing\`에 생성됩니다. 업데이트에 같은 키가 필요합니다. v1.5.0 배포본은 `-SideBySide`를 사용한 `com.jaebinary.tokenmonitor.secure` 패키지입니다. 옵션을 생략하면 1.4.x의 패키지명이 사용됩니다.
+- **Android** 서명 키는 첫 빌드 때 `%LOCALAPPDATA%\TokenMonitor\signing\`에 생성됩니다. 업데이트에 같은 키가 필요합니다. 1.5.x 배포본은 `-SideBySide`를 사용한 `com.jaebinary.tokenmonitor.secure` 패키지입니다. 옵션을 생략하면 1.4.x의 패키지명이 사용됩니다.
 - **Windows** 빌드는 `.local\tools\pyinstaller\`에 가상 환경을 만들고 [빌드 의존성](../src/windows/packaging/requirements-build.txt)을 설치합니다.
 - [release.json](../release.json)의 버전과 [AndroidManifest.xml](../src/android/AndroidManifest.xml)의 버전 이름·코드, [agent.py](../src/windows/agent.py)의 `VERSION`을 맞추세요. 빌드 결과는 `.local\dist\`에 생기며 Git에 올리지 않습니다.
 

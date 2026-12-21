@@ -30,7 +30,7 @@ if not getattr(sys, "frozen", False):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I leaves the script's folder off sys.path
 import pairing  # noqa: E402
 
-VERSION = "1.5.0"
+VERSION = "1.5.1"
 CODEX_LIMIT_SECONDS = 60.0  # how often the Codex account limits are read from the app-server
 PUSH_TIMEOUT_SECONDS = 8.0  # long enough to ride out TCP retransmits while the Front's radio is briefly away
 REDISCOVER_AFTER = 60.0     # pushes failing this long: look for the paired Front at a new address
