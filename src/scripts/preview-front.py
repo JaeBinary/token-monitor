@@ -1,7 +1,7 @@
 """Renders the dashboard on the PC the way JBK-Front shows it (800 x 1280 px, scale 1.75).
 
     python -I src/scripts/preview-front.py         # live snapshot from src/windows/agent.py --print
-    python -I src/scripts/preview-front.py --demo  # made-up limits covering every pace state
+    python -I src/scripts/preview-front.py --demo  # Claude Team and Codex Pro 100 sample data
     python -I src/scripts/preview-front.py --dark  # either of the above in the dark theme
 
 Writes .local/build/preview-shots/<live|demo>[-dark].png using headless Edge (or Chrome).
@@ -34,7 +34,7 @@ def demo_snapshot() -> dict:
 
     return {"v": 1, "sentAt": now,
             "claude": tool([window("5h", 300, 72, 180), window("7d", 10080, 30, 5040)], 40_520_000, plan="team"),
-            "codex": tool([window("5h", 300, 0, 300), window("7d", 10080, 96, 2000)], 1_250_000, plan="prolite", resetCredits=1)}
+            "codex": tool([window("7d", 10080, 36, 5040)], 1_250_000, plan="prolite")}
 
 
 def main() -> int:

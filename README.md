@@ -7,9 +7,11 @@
 **1.4.x에서 전환하는 경우** 새 APK는 별도 앱으로 설치됩니다. [전환 안내](docs/guide.md#업데이트와-제거)에 따라 구버전 실행을 중지하고 양쪽을 다시 페어링하세요.
 
 <p align="center">
-  <a href="docs/images/front.png"><img src="docs/images/front.png" height="312" alt="토스 프론트에서 확인하는 5시간·주간 한도와 소진 예상 시각"></a>
+  <a href="docs/images/front.png"><img src="docs/images/front.png" height="312" alt="Claude Code의 5시간·주간 한도와 ChatGPT Codex Pro 100의 주간 한도"></a>
   <a href="docs/images/windows.png"><img src="docs/images/windows.png" height="312" alt="Windows에서 확인하는 Front 연결, 에이전트, Claude Code 상태줄"></a>
 </p>
+
+위 예시는 Claude Code의 5시간·주간 한도와 Codex의 주간 한도를 보여 줍니다. [ChatGPT Pro 100·200·500](https://help.openai.com/ko-kr/articles/9793128-about-chatgpt-pro-tiers)은 ChatGPT와 Codex가 주간 기본 제공량을 공유하며, 이 제공량에는 5시간 한도가 없습니다.
 
 ## 설치 및 연결
 

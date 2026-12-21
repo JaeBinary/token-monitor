@@ -21,7 +21,9 @@
   };
   const WINDOW_NAMES = { "5h": "5시간 한도", "7d": "주간 한도" };
   // ChatGPT plan types from Codex, plus the ids the agent derives from the Claude account (max_20x, team_premium).
-  const PLANS = { free: "Free", go: "Go", plus: "Plus", pro: "Pro", prolite: "Pro Lite", promax: "Pro Max", team: "Team",
+  // Codex and Claude both use "pro", with different display names.
+  const CODEX_PRO_PLANS = { prolite: "Pro 100", pro: "Pro 200", promax: "Pro 500" };
+  const PLANS = { free: "Free", go: "Go", plus: "Plus", pro: "Pro", team: "Team",
     business: "Business", enterprise: "Enterprise", edu: "Edu", max: "Max", max_5x: "Max 5x", max_20x: "Max 20x",
     team_premium: "Team Premium" };
   const WEEKDAYS = "일월화수목금토";
@@ -241,7 +243,10 @@
     };
     add(tokens((data.today || {}).total), true);
     const stale = limits && limits.observedAt && now - limits.observedAt > LIMIT_STALE_S;
-    if (limits && limits.plan && !stale) add(PLANS[limits.plan] || limits.plan);
+    if (limits && limits.plan && !stale) {
+      const codexTier = tool.id === "codex" && CODEX_PRO_PLANS[limits.plan];
+      add(codexTier || PLANS[limits.plan] || limits.plan);
+    }
     if (limits && limits.resetCredits > 0) add("초기화 크레딧 " + limits.resetCredits + "개");
     if (stale) add("한도 " + when(limits.observedAt, now, true) + " 기준");
   }
